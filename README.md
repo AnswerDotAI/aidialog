@@ -73,13 +73,14 @@ import tempfile
 ```
 
 ``` python
-p = tempfile.mkdtemp() + '/demo.ipynb'
+_td = tempfile.TemporaryDirectory()
+p = _td.name + '/demo.ipynb'
 d = create_dlg(p, '## A tiny dialog', 'note')
 add_msg('6*7', after=d.messages[0].id, dlg=p)
 view_dlg(p)
 ```
 
-    <dialog name="demo"><markdown id="1d693c32">## A tiny dialog</markdown><code id="02048a43">6*7</code></dialog>
+    <dialog name="demo"><markdown id="6b5329c5">## A tiny dialog</markdown><code id="31716211">6*7</code></dialog>
 
 To make a file the default for subsequent calls, use `set_dlg(p)`. It expands `~` and resolves an absolute path immediately, so the current dialog stays the same after `%cd` or another working-directory change.
 
@@ -99,4 +100,3 @@ aidialog-move nbs/00_core.ipynb ab12cd34,ef56ab78 --before 9012cdef
 `aidialog-summary` and [`summary_dlg`](https://AnswerDotAI.github.io/aidialog/dlgskill.html#summary_dlg) show one preview per message. Truncated previews end with `…[N]`, where `N` is the number of omitted characters.
 
 Message ID arguments are comma-separated where a command accepts several. Mutating commands accept `--dry-run`; run any command with `--help` for its full filters and display options.
-
