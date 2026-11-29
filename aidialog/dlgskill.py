@@ -548,8 +548,7 @@ def update_msg(
 def add_msg_magic(line, cell):
     """Add the magic body as a message, trimming trailing newlines.
 
-    Usage: `%%add_msg [dlg] [msg_type] [export] [before=<id>|after=<id>]`. `export` sets the metadata export flag. `key=value`
-    tokens override bare tokens."""
+    Usage: `%%add_msg [dlg] [msg_type] [export] [before=<id>|after=<id>]`. `export` sets the metadata export flag. `key=value` tokens override bare tokens."""
     kw = {}
     for t in shlex.split(line):
         if '=' in t: kw.update([t.split('=', 1)])
@@ -585,9 +584,7 @@ async def _run_nb_cells(shell, ids, fname, stop=True, show=False, **kw):
 def nbrun_magic(line):
     """Run code cells from the current notebook (`set_dlg`) by id prefix; bare tokens are flags or id prefixes, `fname=` overrides, a bare line runs all.
 
-    Flags are `above`, `below`, `all`, `exported`, `ignore_eval`, `continue_on_error`, and `show`. Only cells named by id display
-    their outputs, unless `show`. An error names its cell, and the closing `nbrun: N cells ok` line counts any failures. Cells run
-    in the kernel's namespace with normal stdout and stderr. Returns a coroutine for the host to await."""
+    Flags are `above`, `below`, `all`, `exported`, `ignore_eval`, `continue_on_error`, and `show`. Only cells named by id display their outputs, unless `show`. An error names its cell, and the closing `nbrun: N cells ok` line counts any failures. Cells run in the kernel's namespace with normal stdout and stderr. Returns a coroutine for the host to await."""
     kw,ids = {},[]
     for t in shlex.split(line):
         if '=' in t: kw.update([t.split('=', 1)])
