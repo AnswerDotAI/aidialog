@@ -1,4 +1,5 @@
 "Command-line access to dialog and notebook navigation and structure."
+# - title: Command-line interface
 
 import sys
 from fastcore.script import call_parse
