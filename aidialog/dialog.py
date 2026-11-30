@@ -826,29 +826,33 @@ def select_msgs(self:Dialog, *ids, **kwargs):
 @delegates(select_cells)
 def execute(self:Dialog,
     *ids, # Message ids, or unique prefixes, to run; with `above`/`below`, the anchor; none, with no selection flags: run all
-    shell=None, # `CaptureShell` to run in, kept for the caller; default is a fresh one, dropped at the end
+    shell=None, # Shell with `run(source, timeout=...)`; if omitted, create and close an execnb `CaptureShell`
     continue_on_error:bool=False, # Keep running after a failure?
     timeout:int=None, # Seconds before each message's run times out
     **kwargs
 ):
-    "Run code messages on an execnb `CaptureShell`, capturing outputs into each message, and return a `RunResult` status report; blocks (use `asyncio.to_thread` in async hosts); `save` persists outputs"
-    from execnb.shell import CaptureShell
+    "Run code messages, capture outputs into each message, and return a `RunResult`; blocks (use `asyncio.to_thread` in async hosts)"
     if not ids and not any(map(kwargs.get, ('above','below','all'))): kwargs['all'] = True
-    sh = ifnone(shell, CaptureShell())
+    if owns_shell := shell is None:
+        from execnb.shell import CaptureShell
+        shell = CaptureShell()
     res = []
-    for m in self.select_msgs(*ids, **kwargs):
-        m.output = sh.run(m.source, timeout=timeout)
-        res.append(m)
-        if m.has_error and not continue_on_error: break
+    try:
+        for m in self.select_msgs(*ids, **kwargs):
+            m.output = shell.run(m.source, timeout=timeout)
+            res.append(m)
+            if m.has_error and not continue_on_error: break
+    finally:
+        if owns_shell: shell.close()
     return RunResult(res, head=kwargs.get('below', False))
 
 # %% ../nbs/01_dialog.ipynb #4173c0fa
 @patch
 def execute(self:Message,
-    shell=None, # `CaptureShell` to run in, kept for the caller; default is a fresh one, dropped at the end
+    shell=None, # Optional caller-owned shell, as for `Dialog.execute`
     timeout:int=None, # Seconds before the run times out
 ):
-    "Run this code message on an execnb `CaptureShell`, capturing outputs into it"
+    "Run this code message and capture its outputs"
     return (self.dlg or Dialog([self])).execute(self.id, shell=shell, timeout=timeout)
 
 # %% ../nbs/01_dialog.ipynb #0a922a21

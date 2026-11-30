@@ -571,11 +571,11 @@ async def _run_nb_cells(shell, ids, fname, stop=True, show=False, **kw):
         else:
             cap,cerr = io.StringIO(),io.StringIO()
             with redirect_stdout(cap), redirect_stderr(cerr): res = await run_cell(shell, c.source, silent=True)
-        if res.error_in_exec or res.error_before_exec:
+        if err := res.error_in_exec or res.error_before_exec:
             if not loud:
                 print(cap.getvalue(), end='')
                 print(cerr.getvalue(), end='', file=sys.stderr)
-            print(f'nbrun: error in cell {c.id}')
+            print(f'nbrun: error in cell {c.id}: {type(err).__name__}: {err}')
             fails += 1
             if stop: break
         else: n += 1
@@ -596,17 +596,14 @@ def nbrun_magic(line):
     stop = not kw.pop('continue_on_error', False)
     show = bool(kw.pop('show', False))
     if not ids and not (kw.keys() & {'above','below','all'}): kw['all'] = True
-    return _run_nb_cells(get_ipython(), ids, fname, stop, show, **kw)
+    return _run_nb_cells(ipython_shell(), ids, fname, stop, show, **kw)
 
 # %% ../nbs/04_dlgskill.ipynb #56388a3a
 def load_ipython_extension(ipython):
     ipython.register_magic_function(add_msg_magic, 'cell', 'add_msg')
     ipython.register_magic_function(nbrun_magic, 'line', 'nbrun')
 
-try:
-    from IPython import get_ipython
-    if (_ip := get_ipython()): load_ipython_extension(_ip)
-except ImportError: pass
+if _ip := ipython_shell(): load_ipython_extension(_ip)
 
 # %% ../nbs/04_dlgskill.ipynb #87a86c41
 @delegates(Dialog.execute)
