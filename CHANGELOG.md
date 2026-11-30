@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.0.44
+
+### New Features
+
+- Render SVG outputs as base64 data-URI images when html1st=False ([#74](https://github.com/AnswerDotAI/aidialog/issues/74))
+
+
 ## 0.0.43
 
 ### New Features
