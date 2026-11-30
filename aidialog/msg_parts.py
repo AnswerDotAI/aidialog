@@ -132,13 +132,14 @@ class Msg(BasicRepr):
     def __hash__(self): return hash((self.role, len(self.content)))
 
     def _repr_markdown_(self):
+        content = '\n\n'.join(p._repr_markdown_() for p in self.content)
         return f"""**Msg**
 
 - role: `{self.role}`
 
 <contents>
 
-{'\n\n'.join(p._repr_markdown_() for p in self.content)}
+{content}
 
 </contents>"""
 

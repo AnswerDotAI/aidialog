@@ -1,0 +1,8 @@
+math: dollars
+title: aidialog
+site-url: https://AnswerDotAI.github.io/aidialog
+description: Read, search, and edit AI dialogs stored as Jupyter notebooks, and convert
+  them to and from LLM chat histories
+open-graph: true
+twitter-card: true
+toc: true
