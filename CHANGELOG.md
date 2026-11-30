@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.0.45
+
+### Bugs Squashed
+
+- fix py311 f str ([#75](https://github.com/AnswerDotAI/aidialog/issues/75))
+
+
 ## 0.0.44
 
 ### New Features
