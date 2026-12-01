@@ -6,9 +6,9 @@ Docs: https://AnswerDotAI.github.io/aidialog/msg_parts.md"""
 
 # %% auto #0
 __all__ = ['PartType', 'tool_info', 'think_start', 'think_end', 'fence_call_re', 'TOOL_RESPONSE_MIME', 'Part', 'Text', 'Thinking',
-           'Refusal', 'Media', 'InputImage', 'InputAudio', 'InputFile', 'InputVideo', 'mk_part', 'Msg', 'msg2dict',
-           'dict2msg', 'ToolUse', 'ToolResult', 'display_list', 'Completion', 'mk_tool_res_msg', 'sys_text', 'part_txt',
-           'data_url', 'url_mime', 'MediaUrl', 'mk_content', 'extract_fence_call', 'mk_result_fence',
+           'Refusal', 'Media', 'InputImage', 'InputAudio', 'InputFile', 'OutputImage', 'InputVideo', 'mk_part', 'Msg',
+           'msg2dict', 'dict2msg', 'ToolUse', 'ToolResult', 'display_list', 'Completion', 'mk_tool_res_msg', 'sys_text',
+           'part_txt', 'data_url', 'url_mime', 'MediaUrl', 'mk_content', 'extract_fence_call', 'mk_result_fence',
            'split_fence_msgs', 'tool_text', 'resp_part', 'ToolResponse', 'StopResponse', 'FullResponse', 'MdStr',
            'trunc_str', 'mk_tr_details', 'hist2fmt', 'mk_msg', 'mk_msgs']
 
@@ -41,7 +41,7 @@ class Part(BasicRepr):
 
 # %% ../nbs/00_msg_parts.ipynb #5342db55
 PartType = str_enum('PartType', 'text', 'thinking', 'refusal', 'tool_use', 'tool_result',
-    'input_image', 'input_audio', 'input_video', 'input_file')
+    'input_image', 'input_audio', 'input_video', 'input_file', 'output_image')
 
 # %% ../nbs/00_msg_parts.ipynb #48496c08
 class Text(Part, tag=PartType.text):
@@ -74,6 +74,7 @@ class Media(Part):
 class InputImage(Media, tag=PartType.input_image): "An image input."
 class InputAudio(Media, tag=PartType.input_audio): "An audio input."
 class InputFile (Media, tag=PartType.input_file ): "A file input."
+class OutputImage(Media, tag=PartType.output_image): "A generated image output."
 
 class InputVideo(Media, tag=PartType.input_video):
     "A video input; `start`/`end` clip it to a range and `fps` sets the sampled frame rate, for providers that support them"
@@ -446,6 +447,14 @@ def ctext(self:Part): return self.formatted
 
 @patch(as_prop=True)
 def ctext(self:Media): return _media_tag(self)
+
+# %% ../nbs/00_msg_parts.ipynb #e75741cc
+@patch(as_prop=True)
+def formatted(self:OutputImage): return self.ctext
+@patch
+def doc(self:OutputImage, showthink=False, mx=2000): return f'![]({self.text})' if self.text else ''
+@patch
+def _repr_markdown_(self:OutputImage): return f'![]({self.text})' if self.text else self.ctext
 
 # %% ../nbs/00_msg_parts.ipynb #e5acd16a
 def hist2fmt(msgs:list[Msg], mx=2000, showthink=False)->str:
