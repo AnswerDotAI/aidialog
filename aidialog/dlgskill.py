@@ -2,7 +2,7 @@
 
 NB: this file is designed for an LLM reader, not a human. Add it to your LLM's context and ask it to explain.
 
-- first: `nbdev.skill` (notebooks), `exhash.skill` (edits); cross-notebook search: `rgapi.skill` `nbrg`
+- first: `fastship.notebooks` (notebooks), `exhash.skill` (edits); cross-notebook search: `rgapi.skill` `nbrg`
 - read: `summary_dlg` (unless reading it all) → `find_msgs` or `view_dlg(incl_out=True)`; neighbouring prose too, `ids=` lookups included
 - `fastcore.nbio`: only for an operation this API lacks; propose adding it
 - edit: exhash via fresh `lnhashview_msg` or `lnhashview_cell`; `msg_*` editors only where exhash can't; then `dlg.validate()`
