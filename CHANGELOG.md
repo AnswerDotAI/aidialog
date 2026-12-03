@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.0.46
+
+### New Features
+
+- Record notebook writes to EDIT_JOURNAL via fastcore.nbio.record_nb_edit ([#77](https://github.com/AnswerDotAI/aidialog/pull/77)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.0.45
 
 ### Bugs Squashed
