@@ -1,26 +1,16 @@
-"""Read, search, and edit notebook and dialog content through aidialog's `Dialog` and `Message` APIs. Use for cell sources, stored outputs, prompt/reply pairs, and structural message operations.
+"""Read, search, and edit notebook and dialog content through aidialog's `Dialog` and `Message` APIs (cell sources, stored outputs, prompt/reply pairs, structural ops).
 
-NB: this file is designed for an LLM reader, not a human. Add it to your LLM's context and ask it to explain.
-
-- first: `fastship.notebooks` (notebooks), `exhash.skill` (edits); cross-notebook search: `rgapi.skill` `nbrg`
-- read: `summary_dlg` (unless reading it all) → `find_msgs` or `view_dlg(incl_out=True)`; neighbouring prose too, `ids=` lookups included
-- `fastcore.nbio`: only for an operation this API lacks; propose adding it
-- edit: exhash via fresh `lnhashview_msg` or `lnhashview_cell`; `msg_*` editors only where exhash can't; then `dlg.validate()`
-- Python symbols, ASTs: structural `find_msgs` predicates
+- first: `fastship.notebooks` (notebooks), `exhash.skill` (edits); cross-notebook search: `rgapi.skill` `nbrg`; `fastcore.nbio` only for missing ops (propose adding)
+- read: `summary_dlg` (unless reading all) → `find_msgs` or `view_dlg(incl_out=True)`; read neighbouring prose too, `ids=` lookups included
+- edit: exhash via fresh `lnhashview_msg`/`lnhashview_cell`; `msg_*` editors only where exhash can't; then `dlg.validate()`; Python symbols/ASTs: structural `find_msgs` predicates
 - broken file: `validate_nb`, `validate_cell`, `read_nb`; raw text only if unparseable; never splice notebook JSON
 
-- functions: `dlg=path`, else `set_dlg(path)`'s file; each call rereads, autosaves; methods: held `Dialog`, `dlg.save()`; otherwise as `fastcore.editskill`
-- in memory: `d.mk_message`, `d.remove_msgs`; `Dialog(msgs)` wraps a list; `m.dlg` keeps ownership
-- file `find_msgs`: fresh `Dialog`, apart from any held one; its messages' edits: `m.dlg.save()`
-- current message: host sets it; writes never move it: successive `add_msg`: chain `after=`
-- summary row: `id:t[directives]:content` (c code, n note, p prompt, r raw); reply after `>`; `…[N]`: N characters cut
-- XML (`item2xml`): replies in `<out>`, directives as attributes; diffs: XML plus `meta:` line
-- `m.exported`: content and meta directives; `m.meta_exported`: meta only, assignable
-- `update_msg`, `Message.update`: replace attributes; `meta=` replaces whole dict; `mergemeta=` merges
-- text editors' `out=True`: prompt replies only; other outputs: assign `m.output`
+- target: functions take `dlg=path` (else `set_dlg(path)`), reread and autosave; methods act on held `Dialog` with `dlg.save()` (otherwise as `fastcore.editskill`); in memory: `d.mk_message`, `d.remove_msgs`, `Dialog(msgs)` wraps list, `m.dlg` keeps ownership; file `find_msgs` returns fresh `Dialog` (save via `m.dlg.save()`)
+- current message: host sets it; writes never move it; successive `add_msg`: chain `after=`
+- formats: summary row `id:t[directives]:content` (`c` code, `n` note, `p` prompt, `r` raw; reply after `>`; `…[N]` = N chars cut); XML (`item2xml`): replies in `<out>`, directives as attrs; diffs: XML + `meta:` line
+- attrs/outputs: `m.exported` (content + meta), `m.meta_exported` (meta only, assignable); `update_msg`/`Message.update` replace attrs (`meta=` replaces dict, `mergemeta=` merges); `out=True` on text editors: prompt replies only (other outputs: assign `m.output`)
 
-- magics: `%nbrun` (`nbrun_magic`), `%%add_msg` (`add_msg_magic`)
-- `execute_dlg`, `Dialog.execute`, `Message.execute`: capture outputs (file or held)
+- magics/exec: `%nbrun` (`nbrun_magic`), `%%add_msg` (`add_msg_magic`); `execute_dlg`, `Dialog.execute`, `Message.execute` capture outputs
 
 Docs: https://AnswerDotAI.github.io/aidialog/dlgskill.md"""
 
@@ -31,8 +21,8 @@ __all__ = ['msg_insert_line', 'msg_str_replace', 'msg_strs_replace', 'msg_replac
            'set_dlg', 'cur_dlg', 'set_cur_msg', 'cur_msg', 'summary_dlg', 'view_dlg', 'view_msg', 'view_msgs',
            'FoundMsgs', 'find_msgs', 'move_msgs', 'split_msg', 'merge_msgs', 'copy_msgs', 'cut_msgs', 'paste_msgs',
            'symdef_finder', 'symref_finder', 'ast_finder', 'lnhashview_msg', 'msg_exhash', 'add_msg', 'add_msgs',
-           'del_msgs', 'create_dlg', 'update_msg', 'add_msg_magic', 'nbrun_magic', 'load_ipython_extension',
-           'execute_dlg', 'Dialog', 'Message', 'read_ipynb']
+           'del_msgs', 'create_dlg', 'update_msg', 'add_msg_magic', 'nbrun_magic', 'execute_dlg', 'Dialog', 'Message',
+           'read_ipynb']
 
 # %% #a0aeb3fe
 import shlex, re, copy
@@ -356,6 +346,7 @@ def _set_out_text(m, s): m.output = s
 
 # %% #3b31bc59
 _msg_edit_doc = """
+
 Be sure you've viewed the message (e.g. `view_msg`) so you know the line nums.
 
 Message editing standard parameters:
@@ -408,7 +399,7 @@ def _msg_method(f):
         return PrettyString(str_diff(text, new) or 'none: No changes.')
     res = splice_sig(method, f, 'text')
     res.__name__ = res.__qualname__ = f.__name__
-    res.__doc__ = (f.__doc__ or '') + "\nIn-memory edit of this message (`out=True` edits a prompt's reply), returning a diff; nothing is saved."
+    res.__doc__ = (f.__doc__ or '') + "\n\nIn-memory edit of this message (`out=True` edits a prompt's reply), returning a diff; nothing is saved."
     return res
 
 for _f in (insert_line, str_replace, strs_replace, replace_lines, del_lines, ast_replace): setattr(Message, _f.__name__, _msg_method(_f))

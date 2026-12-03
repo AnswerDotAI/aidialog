@@ -11,7 +11,7 @@ __all__ = ['att2dict', 'home_atts', 'unhome_atts', 'msgs2ipynb', 'get_ipynb', 's
 # %% #d3d0463b
 from fastcore.utils import *
 from fastcore.xtras import atomic_save
-from fastcore.nbio import NbCell,mk_cell,new_nb,dict2nb,read_nb,nb2str,repair_cell,repair_nb
+from fastcore.nbio import NbCell,mk_cell,new_nb,dict2nb,read_nb,nb2str,repair_cell,repair_nb,record_nb_edit
 import json
 from contextlib import suppress
 from base64 import b64encode,b64decode
@@ -93,9 +93,11 @@ def write_ipynb(dlg:BaseDialog, fname=None, version=2, msgs=None, **kwargs):
     """Write `dlg` as a notebook, or return its JSON string if `fname` is None.
 
     Pass `kwargs`, such as `uid` and `gid`, to `atomic_save`."""
-    res = nb2str(get_ipynb(dlg, version=version, msgs=msgs))
+    nb = get_ipynb(dlg, version=version, msgs=msgs)
+    res = nb2str(nb)
     if not fname: return res
     fname = Path(fname).expanduser()
+    if os.environ.get('EDIT_JOURNAL'): record_nb_edit(fname, fname.read_text(encoding='utf-8') if fname.exists() else None, nb)
     with atomic_save(fname, mode='w', encoding='utf-8', **kwargs) as f: f.write(res)
     dlg.mtime_ = safe_mtime(fname)
 
