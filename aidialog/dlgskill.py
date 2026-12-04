@@ -200,12 +200,8 @@ def find_msgs(self:Dialog,
         return not pat or bool(pat.search(_txt(m)))
     hits = [i for i,m in enumerate(ms) if _ok(m)]
     if limit is not None: hits = hits[:limit]
-    matched = {ms[i].id for i in hits}
-    if before or after:
-        keep = set()
-        for i in hits: keep.update(range(max(0,i-before), min(len(ms), i+after+1)))
-        hits = sorted(keep)
-    return FoundMsgs([ms[i] for i in hits], matched=matched, maxlen=maxlen)
+    keep = [m for lo,hi in context_ranges(ms, hits, before, after) for m in ms[lo:hi]]
+    return FoundMsgs(keep, matched={ms[i].id for i in hits}, maxlen=maxlen)
 
 @delegates(Dialog.find_msgs)
 def find_msgs(
