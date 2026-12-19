@@ -21,7 +21,7 @@ from fastcore.meta import delegates
 from fastcore.xml import to_xml
 from fastcore.tools import lnhash
 from fastcore.ansi import strip_ansi
-from fastcore.nbio import mk_cell,dir_tag,msg2out,preferred_msg_out,concat_streams,join_out,IMG_MIMES,deep_merge
+from fastcore.nbio import mk_cell,dir_tag,apply_out_msg,preferred_msg_out,concat_streams,join_out,IMG_MIMES,deep_merge
 from fastcore.nbio import find_id,Found,select_cells,item2xml,prev_line,MAXLEN
 
 # %% #9d79a4b9
@@ -486,29 +486,15 @@ def clear_output(self:Message, wait=False):
 @patch
 def add_output(self:Message,
     jmsg, # A Jupyter iopub message dict
-    trunc=None, # Optional transform applied to each new output dict, e.g. truncation
+    trunc=None, # Optional transform applied to each new or merged output dict, e.g. truncation
     on_input=None, # Optional handler for kernel `input_request` messages
 ):
     "Convert iopub message `jmsg` to an output dict and add it to this message's outputs"
     if not self.output: self.output = []
     self.clear_out_cache()
-    if getattr(self, '_clear_pending', False): self.clear_output()
-    mt = jmsg['header']['msg_type']
-    if mt=='execute_result' and self.content.rstrip().endswith(';'): return
+    mt = jmsg.get('msg_type') or jmsg['header']['msg_type']
     if mt=='input_request': return on_input(jmsg) if on_input else None
-    display_id = nested_idx(jmsg, 'content', 'transient', 'display_id')
-    if isupd := mt=='update_display_data':
-        assert display_id
-        jmsg = jmsg | dict(msg_type='display_data')
-    out = msg2out(jmsg)
-    if trunc: out = trunc(out)
-    if display_id: out['metadata'] = out['metadata'] | dict(did=display_id)
-    if isupd:
-        for i,o in enumerate(self.output):
-            if nested_idx(o, 'metadata', 'did')==display_id:
-                self.output[i] = out
-                return
-    self.output.append(out)
+    self._clear_pending = apply_out_msg(self.output, jmsg, getattr(self, '_clear_pending', False), trunc=trunc)
 
 # %% #08680316
 @patch(as_prop=True)
