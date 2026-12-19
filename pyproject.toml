@@ -4,7 +4,6 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aidialog"
-dynamic = ["version"]
 description = "Read, search, edit, and persist AI dialogs stored as Jupyter notebooks"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -16,6 +15,7 @@ classifiers = [
     "Programming Language :: Python :: 3 :: Only",
 ]
 dependencies = ['fastcore>=2.3.18']
+version = "0.0.47"
 
 [project.optional-dependencies]
 dev = ['exhash', 'execnb>=0.3.2', 'nbformat', 'remold']
@@ -36,9 +36,6 @@ aidialog-view = "aidialog.cli:view_cli"
 aidialog-add = "aidialog.cli:add_cli"
 aidialog-del = "aidialog.cli:del_cli"
 aidialog-move = "aidialog.cli:move_cli"
-
-[tool.setuptools.dynamic]
-version = {attr = "aidialog.__version__"}
 
 [tool.setuptools.packages.find]
 include = ["aidialog"]
