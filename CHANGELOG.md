@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.0.47
+
+### New Features
+
+- Consolidate Message.add_output on apply_out_msg and use ContextVar capture in %nbrun ([#78](https://github.com/AnswerDotAI/aidialog/pull/78)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.0.46
 
 ### New Features
