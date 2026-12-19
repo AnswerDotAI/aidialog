@@ -227,12 +227,12 @@ def part_txt(p): return p.text if isinstance(p,Part) else p
 @flexicache(time_policy(24*3600))
 def _fetch_url_partial(url, nbytes=512):
     "Fetch remote media, returning `(content_type_header, bytes)`; bytes optionally only the first `nbytes`."
-    import httpx  # deliberately lazy: keeps aidialog's deps to fastcore alone (may re-base on fastcore.net later)
+    import httpx2  # deliberately lazy: keeps aidialog's deps to fastcore alone (may re-base on fastcore.net later)
     try:
-        with httpx.stream('GET', url, headers={'Range': f'bytes=0-{nbytes-1}'}, follow_redirects=True) as r:
+        with httpx2.stream('GET', url, headers={'Range': f'bytes=0-{nbytes-1}'}, follow_redirects=True) as r:
             if r.status_code not in (200, 206): return None, None
             return r.headers.get('content-type'), r.read()
-    except (httpx.HTTPError, httpx.InvalidURL): return None, None
+    except (httpx2.HTTPError, httpx2.InvalidURL): return None, None
 
 # %% #b6f61273
 # chkstyle: skip
