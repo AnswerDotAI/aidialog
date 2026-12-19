@@ -26,7 +26,6 @@ __all__ = ['msg_insert_line', 'msg_str_replace', 'msg_strs_replace', 'msg_replac
 
 # %% #a0aeb3fe
 import shlex, re, copy
-from contextlib import redirect_stdout, redirect_stderr
 from fastcore.utils import *
 from fastcore.meta import splice_sig, delegates
 from fastcore.xtras import str_diff
@@ -551,17 +550,15 @@ _nbrun_flags = ('above','below','all','exported','ignore_eval','continue_on_erro
 
 async def _run_nb_cells(shell, ids, fname, stop=True, show=False, **kw):
     "Run code cells of `fname` selected by `select_cells` in `shell`'s namespace; only cells named in `ids` display, unless `show`"
+    from IPython.utils.capture import capture_output
     n,fails = 0,0
     for c in select_cells(read_nb(fname), *ids, **kw):
         loud = show or any(str(c.id).startswith(p) for p in ids)
         if loud: res = await run_cell(shell, c.source, store_history=True)
         else:
-            cap,cerr = io.StringIO(),io.StringIO()
-            with redirect_stdout(cap), redirect_stderr(cerr): res = await run_cell(shell, c.source, silent=True)
+            with capture_output(display=False) as cap: res = await run_cell(shell, c.source, silent=True)
         if err := res.error_in_exec or res.error_before_exec:
-            if not loud:
-                print(cap.getvalue(), end='')
-                print(cerr.getvalue(), end='', file=sys.stderr)
+            if not loud: cap.show()
             print(f'nbrun: error in cell {c.id}: {type(err).__name__}: {err}')
             fails += 1
             if stop: break

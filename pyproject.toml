@@ -14,7 +14,7 @@ classifiers = [
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
 ]
-dependencies = ['fastcore>=2.3.18']
+dependencies = ['fastcore>=2.3.26']
 version = "0.0.47"
 
 [project.optional-dependencies]
