@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.0.48
+
+### Bug Fixes
+
+- Fix false-valued exceptions and terminal-timeout handling in dialog execution ([#79](https://github.com/AnswerDotAI/aidialog/pull/79)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.0.47
 
 ### New Features
