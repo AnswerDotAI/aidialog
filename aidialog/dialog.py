@@ -827,7 +827,7 @@ def execute(self:Dialog,
         for m in self.select_msgs(*ids, **kwargs):
             m.output = shell.run(m.source, timeout=timeout)
             res.append(m)
-            if m.has_error and not continue_on_error: break
+            if getattr(shell, 'closed', False) or (m.has_error and not continue_on_error): break
     finally:
         if owns_shell: shell.close()
     return RunResult(res, head=kwargs.get('below', False))

@@ -557,7 +557,8 @@ async def _run_nb_cells(shell, ids, fname, stop=True, show=False, **kw):
         if loud: res = await run_cell(shell, c.source, store_history=True)
         else:
             with capture_output(display=False) as cap: res = await run_cell(shell, c.source, silent=True)
-        if err := res.error_in_exec or res.error_before_exec:
+        err = res.error_in_exec if res.error_in_exec is not None else res.error_before_exec
+        if err is not None:
             if not loud: cap.show()
             print(f'nbrun: error in cell {c.id}: {type(err).__name__}: {err}')
             fails += 1
