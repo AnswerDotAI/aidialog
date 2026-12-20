@@ -70,7 +70,6 @@ class Media(Part):
         store_attr('text,mime')
 
 # %% #79e8bdeb
-# chkstyle: skip
 class InputImage(Media, tag=PartType.input_image): "An image input."
 class InputAudio(Media, tag=PartType.input_audio): "An audio input."
 class InputFile (Media, tag=PartType.input_file ): "A file input."
@@ -235,7 +234,6 @@ def _fetch_url_partial(url, nbytes=512):
     except (httpx2.HTTPError, httpx2.InvalidURL): return None, None
 
 # %% #b6f61273
-# chkstyle: skip
 _ext_mime = {
     '.jpg':'image/jpeg', '.jpeg':'image/jpeg', '.png':'image/png', '.gif':'image/gif', '.webp':'image/webp', '.svg':'image/svg+xml',
     '.pdf':'application/pdf',
