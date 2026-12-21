@@ -135,8 +135,9 @@ def from_cell(cls:Message, cell):
     kwargs = {a: meta.pop(k) for a,k in cls.meta_attrs.items() if k in meta}
     content = cell.get('source', '')
     msg_type = sprompt if meta.pop('solveit_ai', 0) else snote if cell.cell_type=='markdown' else cell.cell_type
-    if msg_type==sprompt and content.split('\n', 1)[0].strip()==_prompt_magic:
-        content = content.split('\n', 1)[1] if '\n' in content else ''
+    if msg_type==sprompt:
+        header,_,body = content.partition('\n')
+        if header.strip()==_prompt_magic: content = body
     output = '' if msg_type in (snote,sraw) else _output_from_cell(cell)
     atts = [dict2att(att_id, att_data) for att_id, att_data in cell.get('attachments', {}).items()]
     return cls(content, id=cell.get('id'), output=output, msg_type=msg_type, attachments=atts, meta=meta, execution_count=cell.get('execution_count'), **kwargs)
