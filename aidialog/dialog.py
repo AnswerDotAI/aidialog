@@ -15,11 +15,12 @@ __all__ = ['smsg_types', 'scode', 'snote', 'sprompt', 'sraw', 'AI_RENDERERS', 'I
 # %% #5571d07a
 import asyncio, base64, copy, random, re
 from ast import literal_eval
+from itertools import pairwise
 from json import loads, dumps
 from fastcore.utils import *
 from fastcore.meta import delegates
 from fastcore.xml import to_xml
-from fastcore.tools import lnhash
+from fastcore.tools import view_lines
 from fastcore.ansi import strip_ansi
 from fastcore.nbio import mk_cell,dir_tag,apply_out_msg,preferred_msg_out,concat_streams,join_out,IMG_MIMES,deep_merge
 from fastcore.nbio import find_id,Found,select_cells,item2xml,prev_line,MAXLEN
@@ -253,16 +254,16 @@ def mk_message(self:BaseDialog,
     else: kw = {}
     kw.update({k: v for k, v in dict(msg_type=msg_type, output=output, meta=meta).items() if v is not UNSET})
     kw.update(kwargs)
-    msg_type, output, meta, export = kw.pop('msg_type', scode), kw.pop('output', ''), kw.pop('meta', None), export or kw.pop('export', False)
-    if msg_type==scode and isinstance(output,str): output = loads(output or '[]')
-    msg = self.msg_cls(content, msg_type=msg_type, output=output, meta=meta, **kw)
+    export = kw.pop('export', False) or export
+    if kw.setdefault('msg_type', scode)==scode and isinstance(out := kw.get('output', ''), str): kw['output'] = loads(out or '[]')
+    msg = self.msg_cls(content, **kw)
     if export: msg.meta_exported = True
     if 'id' not in kw:  # generated ids must not collide, even if the global random stream was re-seeded
         while any(m.id==msg.id for m in self.messages): msg.id = rtoken_hex(4)
-    if isinstance(after,  Message): after =after.id
-    if isinstance(before, Message): before=before.id
-    if after is not None: idx = next((i for i,c in enumerate(self.messages) if c.id==after ), -1)+1
-    elif before is not None: idx = next((i for i,c in enumerate(self.messages) if c.id==before), -1)
+    if after is not None or before is not None:
+        ref = after if after is not None else before
+        mid = ref.id if isinstance(ref, Message) else ref
+        idx = next((i for i,m in enumerate(self.messages) if m.id==mid), -1) + (after is not None)
     if idx==-1: idx=len(self.messages)
     self.messages.insert(idx, msg)
     return msg
@@ -294,19 +295,15 @@ def insert_after(self:Message, msgs):
 
 # %% #0c98e2c1
 @patch
-def _neighbor(self:Message, fwd=True, pred=None):
-    "Find next (fwd=True) or previous (fwd=False) message, optionally filtered by pred."
+def rel_msg(self:Message, is_up:bool):
     msgs = self.dlg.messages
-    idx = msgs.index(self)
-    slc = msgs[idx+1:] if fwd else reversed(msgs[:idx])
-    return first(m for m in slc if not pred or pred(m))
+    i = msgs.index(self) + (-1 if is_up else 1)
+    if 0<=i<len(msgs): return msgs[i]
 
 @patch
-def next(self:Message): return self._neighbor()
+def next(self:Message): return self.rel_msg(False)
 @patch
-def previous(self:Message): return self._neighbor(fwd=False)
-@patch
-def rel_msg(self:Message, is_up:bool): return self._neighbor(fwd=not is_up)
+def previous(self:Message): return self.rel_msg(True)
 
 # %% #991f63bc
 @patch
@@ -330,12 +327,12 @@ def remove_from_dlg(self:Message):
     return self.dlg.remove_msgs([self])
 
 # %% #03ed3d82
-_re_hdr = re.compile(r' {0,3}(?P<level>#{1,6})\s+(?P<text>.*)')
+_re_hdr = re.compile(r' {0,3}(#{1,6})[ \t]+([^\r\n]*)')
 
 def header_info(content):
     "Markdown heading (level, text) of `content`'s first line; (0, None) if not a heading"
     m = _re_hdr.match(content or '')
-    return (len(m['level']), m['text']) if m else (0, None)
+    return (len(m[1]), m[2]) if m else (0, None)
 
 @patch
 def header_level(self:Message):
@@ -354,10 +351,11 @@ def section_msgs(ms, head):
     return Msgs(res)
 
 # %% #e074c630
+def _error(m):
+    if m.msg_type==scode: return first(o for o in m.output or [] if o.get('output_type')=='error')
+
 @patch(as_prop=True)
-def has_error(self:Message):
-    if self.msg_type != scode: return False
-    return any(o.get('output_type') == 'error' for o in (self.output or []))
+def has_error(self:Message): return _error(self) is not None
 
 # %% #4a758426
 _display_env = re.compile(r'\\begin\{(align|equation|gather|multline|eqnarray)')
@@ -398,7 +396,7 @@ def render_outputs_ai(outputs, renderers=None, dollars=False):
     return '\n'.join(render_output_ai(o, renderers=renderers, dollars=dollars) for o in concat_streams(outputs))
 
 # %% #11fded06
-def _render_md(out, html1st=True):
+def _render_md(out, html1st):
     "One output as a Markdown part: `('txt',s)` pools into a shared fence, `('md',s)` stands alone"
     mime,d = preferred_msg_out(out, html1st=html1st, include_imgs=True)
     d = join_out(d)
@@ -664,13 +662,13 @@ def split(self:Message,
     *linenos:int, # Split before each of these 1-based lines
 ):
     "Split this message into pieces (returned as `Msgs`; the first keeps its id): one `'\\n\\n'` is absorbed at each cut (so `merge_msgs` restores blank-line-separated content byte-exactly), `meta_attrs` fields, the cell `meta`, and a leading `#| export` copy to every piece, attachments follow their references, and unreferenced ones stay on the first piece"
-    lines = self.content.splitlines()
-    cuts = [0, *[l-1 for l in linenos], len(lines)]
-    parts = ['\n'.join(lines[a:b]) for a,b in zip(cuts, cuts[1:])]
+    src = self.content
+    lines = src.split('\n')
+    cuts = [0, *(i-1 for i in linenos), len(lines)]
+    parts = ['\n'.join(lines[a:b]) for a,b in pairwise(cuts)]
     for i in range(len(parts)-1):  # each cut absorbs the '\n\n' that a later merge re-inserts
         if   parts[i].endswith('\n'):     parts[i] = parts[i][:-1]
         elif parts[i+1].startswith('\n'): parts[i+1] = parts[i+1][1:]
-    src = self.content
     keep = {a: getattr(self, a) for a in self.meta_attrs if hasattr(self, a)}
     att_map = {a.id: a for a in self.attachments}
     refs = [_atts_for(p, att_map) for p in parts]
@@ -745,9 +743,8 @@ def view(self:Message,
 ):
     "This message's content with optional line numbers or exhash addresses"
     if start_line<1: raise ValueError('start_line must be at least 1')
-    lines = self.content.splitlines()
-    lines = lines[start_line-1:len(lines) if end_line in (None,-1) else end_line]
-    res = '\n'.join((lnhash(i,l)+l if lnhashs else f'{i}: {l}' if nums else l) for i,l in enumerate(lines, start_line))
+    lines = self.content.replace('\r\n','\n').removesuffix('\n').split('\n') if self.content else []
+    res = view_lines(lines, start_line, end_line, nums, lnhashs) if start_line<=len(lines) else ''
     if incl_out:
         o = self.ai_res if self.msg_type==sprompt else render_outputs_ai(self.output) if self.msg_type==scode and self.output else ''
         if o: res += f"\n<out>\n{truncstr(o, 512) if trunc_out else o}\n</out>"
@@ -775,28 +772,26 @@ class RunResult(Msgs):
     def __init__(self, items=None, head=False):
         super().__init__(items)
         self.head = head
-    def _line(self, m, maxlen):
-        if m.has_error:
-            e = first(o for o in m.output if o.get('output_type')=='error')
-            ln = f'{m.id}: {e["ename"]}: {e["evalue"]}'.replace('\n', '¶')
-        else: ln = f'{m.id}: ok'
-        return ln if len(ln)<=maxlen else ln[:maxlen-1]+'…'
     def show(self,
         maxlen:int=MAXLEN, # Maximum characters per status line
         rows:int=20, # Max ok lines shown in full (None: all); the rest collapse into a counted marker
     ):
         "One status line per message run, a collapsed marker for long ok stretches, and a final count line"
-        idxs = list(range(len(self)))
-        win = set(idxs if rows is None else idxs[:rows] if self.head else idxs[-rows:])
-        out,elided = [],0
+        if rows is None: rows = len(self)
+        win = range(rows) if self.head else range(len(self)-rows, len(self))
+        out,elided,fails = [],0,0
         for i,m in enumerate(self):
-            if i in win or m.has_error:
-                if elided: out.append(f'[...{elided} messages ok]')
-                out.append(self._line(m, maxlen))
+            error = _error(m)
+            if not error and i not in win:
+                elided += 1
+                continue
+            if elided:
+                out.append(f'[...{elided} messages ok]')
                 elided = 0
-            else: elided += 1
+            if error: fails += 1
+            status = f'{error["ename"]}: {error["evalue"]}' if error else 'ok'
+            out.append(truncstr(f'{m.id}: {status}'.replace('\n', '¶'), maxlen))
         if elided: out.append(f'[...{elided} messages ok]')
-        fails = sum(m.has_error for m in self)
         n = len(self)-fails
         out.append(f'run: {n} msg{"s"*(n!=1)} ok'+(f', {fails} failed' if fails else ''))
         return PrettyString('\n'.join(out))

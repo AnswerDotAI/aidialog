@@ -50,7 +50,7 @@ def find_cli(
     section:str=None, # Return the section beginning at this heading
 ):
     "Find messages using dialog-aware filters and context."
-    print(find_msgs(pattern, dlg=fname, msg_type=msg_type, only_err=errors, only_exp=exported, ids=ids,
+    print(find_msgs(pattern, dlg=fname, msg_type=msg_type, only_err=errors or None, only_exp=exported or None, ids=ids,
         before=before, after=after, context=context, limit=limit, use_case=case, use_regex=not plain,
         headers_only=headers, header_section=section))
 
