@@ -79,14 +79,6 @@ def _to_dlg(x):
     if res is None: raise FileNotFoundError(f'{x}: does not exist or could not be read')
     return res
 
-def _load_dlg(x):
-    "`(dialog, True)`: read `x` from disk; the second element marks it ours to save"
-    return _to_dlg(x), True
-
-def _save(dlg, sv=True):
-    "Write back to the file this call loaded from"
-    if sv: dlg.save()
-
 # %% #b120f853
 @patch
 def msg(self:Dialog,
@@ -176,11 +168,10 @@ def find_msgs(self:Dialog,
 )->FoundMsgs: # Live messages plus context rows, indexed by id, so results can be edited directly
     "Find this dialog's messages matching all the given criteria"
     ms = self.messages
-    if context is None: context = 0 if headers_only or before or after else 1
+    if headers_only and context is None: context = 0
     if header_section is not None:
         head = first(m for m in ms if _match_head(m, header_section))
         ms = section_msgs(ms, head) if head else Msgs()
-    if context: before = after = context
     flags = re.DOTALL|re.MULTILINE|(0 if use_case else re.IGNORECASE)
     if use_regex and re_pattern:
         try: re.compile(re_pattern)
@@ -199,8 +190,7 @@ def find_msgs(self:Dialog,
         return not pat or bool(pat.search(_txt(m)))
     hits = [i for i,m in enumerate(ms) if _ok(m)]
     if limit is not None: hits = hits[:limit]
-    keep = [m for lo,hi in context_ranges(ms, hits, before, after) for m in ms[lo:hi]]
-    return FoundMsgs(keep, matched={ms[i].id for i in hits}, maxlen=maxlen)
+    return FoundMsgs.from_hits(ms, hits, before, after, context, maxlen)
 
 @delegates(Dialog.find_msgs)
 def find_msgs(
@@ -235,7 +225,7 @@ def move_msgs(
     "Move messages in the dialog file, keeping their relative order; returns them"
     d = _to_dlg(dlg)
     res = d.move_msgs(ids, before=before, after=after)
-    _save(d)
+    d.save()
     return res
 
 # %% #4358a197
@@ -247,7 +237,7 @@ def split_msg(
     "Split a message in the dialog file (see `Message.split`)"
     d = _to_dlg(dlg)
     res = d.msg(id).split(*linenos)
-    _save(d)
+    d.save()
     return res
 
 @patch
@@ -269,7 +259,7 @@ def merge_msgs(
     "Merge messages in the dialog file (see `Dialog.merge_msgs`)"
     d = _to_dlg(dlg)
     res = d.merge_msgs(*ids)
-    _save(d)
+    d.save()
     return res
 
 # %% #928f2387
@@ -317,7 +307,7 @@ def cut_msgs(
     "Copy messages into the paste buffer, then remove them from the dialog file"
     d = _to_dlg(dlg)
     res = d.cut_msgs(*ids)
-    _save(d)
+    d.save()
     return res
 
 def paste_msgs(
@@ -328,7 +318,7 @@ def paste_msgs(
     "Insert copies of the buffered messages (fresh ids) before/after a message or id in the dialog file; returns the new messages"
     d = _to_dlg(dlg)
     res = d.paste_msgs(before=before, after=after)
-    _save(d)
+    d.save()
     return res
 
 # %% #9ef4dc1f
@@ -336,8 +326,6 @@ def _out_text(m):
     "A prompt's reply markdown, the only output editable as text"
     if m.msg_type != sprompt: raise ValueError(f"{m.id}: out=True edits a prompt's reply; assign `msg.output` directly for other types")
     return m.ai_res
-
-def _set_out_text(m, s): m.output = s
 
 # %% #3b31bc59
 _msg_edit_doc = """
@@ -352,52 +340,42 @@ Message editing standard parameters:
 returns: diff of changes, or "none: No changes.", or "error: ..."
 """
 
-def _msg_edit(f, name=None):
-    def wrapper(id, *args, dlg=None, out:bool=False, **kw):
-        d, sv = _load_dlg(dlg)
-        def _one(cid):
-            m = d.msg(cid)
-            try:
-                text = _out_text(m) if out else m.content
-                if not text: return f"error: Message has no {'output' if out else 'source'}"
-                new = f(text, *args, **kw)
-                if out: _set_out_text(m, new)
-                else: m.content = new
-            except Exception as e: return f'error: {e}'
-            return str_diff(text, new) or 'none: No changes.'
-        if isinstance(id, list) or id=='all':
-            if id=='all': id = [m.id for m in d.messages]
-            res = [(cid, r) for cid in id if not (r := _one(cid)).startswith('none:')]
-        else: res = PrettyString(_one(id))
-        _save(d, sv)
-        return res
-    res = splice_sig(wrapper, f, 'text')
-    if name: res.__name__ = res.__qualname__ = name
-    res.__doc__ = (f.__doc__ or '') + _msg_edit_doc
-    return res
-
-msg_insert_line   = _msg_edit(insert_line,   'msg_insert_line')
-msg_str_replace   = _msg_edit(str_replace,   'msg_str_replace')
-msg_strs_replace  = _msg_edit(strs_replace,  'msg_strs_replace')
-msg_replace_lines = _msg_edit(replace_lines, 'msg_replace_lines')
-msg_del_lines     = _msg_edit(del_lines,     'msg_del_lines')
-msg_ast_replace   = _msg_edit(ast_replace,   'msg_ast_replace')
-
-def _msg_method(f):
+def _msg_edit(f):
     def method(self, *args, out:bool=False, **kw):
         text = _out_text(self) if out else self.content
         if not text: return PrettyString(f"error: Message has no {'output' if out else 'source'}")
         try: new = f(text, *args, **kw)
         except ValueError as e: return PrettyString(f'error: {e}')
-        if out: _set_out_text(self, new)
+        if out: self.output = new
         else: self.content = new
         return PrettyString(str_diff(text, new) or 'none: No changes.')
-    res = splice_sig(method, f, 'text')
-    res.__name__ = res.__qualname__ = f.__name__
-    res.__doc__ = (f.__doc__ or '') + "\n\nIn-memory edit of this message (`out=True` edits a prompt's reply), returning a diff; nothing is saved."
+    method = splice_sig(method, f, 'text')
+    method.__doc__ = (f.__doc__ or '') + "\n\nIn-memory edit of this message (`out=True` edits a prompt's reply), returning a diff; nothing is saved."
+    setattr(Message, f.__name__, method)
+
+    def wrapper(id, *args, dlg=None, out:bool=False, **kw):
+        d = _to_dlg(dlg)
+        def _one(cid):
+            m = d.msg(cid)
+            try: return method(m, *args, out=out, **kw)
+            except Exception as e: return PrettyString(f'error: {e}')
+        if isinstance(id, list) or id=='all':
+            if id=='all': id = [m.id for m in d.messages]
+            res = [(cid, r) for cid in id if not (r := _one(cid)).startswith('none:')]
+        else: res = _one(id)
+        d.save()
+        return res
+    res = splice_sig(wrapper, f, 'text')
+    res.__name__ = res.__qualname__ = 'msg_'+f.__name__
+    res.__doc__ = (f.__doc__ or '') + _msg_edit_doc
     return res
 
-for _f in (insert_line, str_replace, strs_replace, replace_lines, del_lines, ast_replace): setattr(Message, _f.__name__, _msg_method(_f))
+msg_insert_line   = _msg_edit(insert_line)
+msg_str_replace   = _msg_edit(str_replace)
+msg_strs_replace  = _msg_edit(strs_replace)
+msg_replace_lines = _msg_edit(replace_lines)
+msg_del_lines     = _msg_edit(del_lines)
+msg_ast_replace   = _msg_edit(ast_replace)
 
 # %% #6f441ba4
 __pyskill_params__ = {'replace_params': ('start_line', 'end_line', 'n_matches', 're_filter', 'invert_filter', 'use_regex')}
@@ -434,9 +412,9 @@ def exhash(self:Message,
 ):
     "Apply exhash commands to this message's content in memory, returning the diff"
     from exhash import exhash as _exhash
-    res = _exhash(self.content, list(cmds), sw=sw)
-    self.content = '\n'.join(res.lines)
-    return PrettyString(res.format_diff(context=1))
+    res = _exhash(self.content, cmds, sw=sw)
+    self.content = res.text
+    return res.report()
 
 def lnhashview_msg(
     id, # Message id, looked up in `dlg` (unique prefixes allowed)
@@ -454,9 +432,10 @@ def msg_exhash(
     dlg=None, # An ipynb path (expands `~`); the current dialog file if None
 ):
     "Apply exhash commands to a message in the dialog file, returning the diff"
-    d = _to_dlg(dlg)
-    res = d.msg(id).exhash(*cmds, sw=sw)
-    _save(d)
+    m = _to_dlg(dlg).msg(id)
+    old = m.content
+    res = m.exhash(*cmds, sw=sw)
+    if m.content != old: m.dlg.save()
     return res
 
 # %% #38af2f2e
@@ -470,12 +449,8 @@ def add_msg(
     dlg=None, # An ipynb path (expands `~`); the current dialog file if None
 ):
     "Add a new message before or after an existing one (default: after the current message, else at the end), returning it"
-    d, sv = _load_dlg(dlg)
-    if dlg is None and before is None and after is None: after = first(m for m in d.messages if m.id==cur_msgid)
-    m = d.mk_message(source, msg_type=msg_type, meta=meta, export=export,
-        before=None if before is None else d.msg(before), after=None if after is None else d.msg(after))
-    _save(d, sv)
-    return m
+    msg = dict(source=source, msg_type=msg_type, meta=meta, export=export)
+    return add_msgs([msg], before=before, after=after, dlg=dlg)[0]
 
 def add_msgs(
     msgs, # Sequence of strings, `Message`s, or dicts (keys for `Dialog.mk_message`, accepting `source` or `content`)
@@ -487,7 +462,7 @@ def add_msgs(
     d = _to_dlg(dlg)
     if dlg is None and before is None and after is None: after = first(m for m in d.messages if m.id==cur_msgid)
     res = Msgs(d.mk_messages(msgs, before=None if before is None else d.msg(before), after=None if after is None else d.msg(after)))
-    if res: _save(d)
+    if res: d.save()
     return res
 
 def del_msgs(
@@ -495,9 +470,9 @@ def del_msgs(
     dlg=None, # An ipynb path (expands `~`); the current dialog file if None
 ):
     "Delete messages by id, returning the removed messages"
-    d, sv = _load_dlg(dlg)
+    d = _to_dlg(dlg)
     res = Msgs(d.remove_msgs([d.msg(i) for i in ids]))
-    _save(d, sv)
+    d.save()
     return res
 
 def create_dlg(
@@ -527,7 +502,7 @@ def update_msg(
     def _snap(): return f"{to_xml(msg2xml(m))}\nmeta: {dict(sorted(m.cell_meta().items()))}"
     before = _snap()
     m.update(**kwargs)
-    _save(d)
+    d.save()
     return PrettyString(str_diff(before, _snap()) or 'none: No changes.')
 
 # %% #fb670f10
@@ -576,7 +551,7 @@ def nbrun_magic(line):
         elif t in _nbrun_flags: kw.setdefault(t, True)
         elif t == 'skip_noeval': raise ValueError('`skip_noeval` was removed: eval filtering is now always on; `ignore_eval` runs everything')
         else: ids.append(t)
-    fname = kw.pop('fname', None) or getattr(cur_dlg(), 'path_', None)
+    fname = kw.pop('fname', None) or cur_dlg_path
     if not fname: raise ValueError('No `fname` given and no current dialog file (`set_dlg`)')
     stop = not kw.pop('continue_on_error', False)
     show = bool(kw.pop('show', False))
@@ -601,5 +576,5 @@ def execute_dlg(
     "Run code messages of the dialog file on an execnb `CaptureShell`, persisting captured outputs by default, and return a `RunResult`"
     d = _to_dlg(dlg)
     res = d.execute(*ids, **kwargs)
-    if save: _save(d)
+    if save: d.save()
     return res

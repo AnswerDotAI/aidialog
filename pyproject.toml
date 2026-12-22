@@ -14,11 +14,11 @@ classifiers = [
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
 ]
-dependencies = ['fastcore>=2.3.26']
+dependencies = ['fastcore>=2.3.31']
 version = "0.0.50"
 
 [project.optional-dependencies]
-dev = ['exhash', 'execnb>=0.4.3', 'ipycore>=0.1.1', 'nbformat', 'remold']
+dev = ['exhash>=0.4.28', 'execnb>=0.4.3', 'ipycore>=0.1.1', 'nbformat', 'remold']
 
 [project.urls]
 Repository = "https://github.com/AnswerDotAI/aidialog"
