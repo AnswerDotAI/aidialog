@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.0.50
+
+### Bug Fixes
+
+- Preserve final newlines and return printed lines from message edits ([#81](https://github.com/AnswerDotAI/aidialog/pull/81)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.0.49
 
 ### Bug Fixes
