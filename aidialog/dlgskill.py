@@ -506,16 +506,21 @@ def update_msg(
     return PrettyString(str_diff(before, _snap()) or 'none: No changes.')
 
 # %% #fb670f10
+def _magic_args(line, flags):
+    args,kw = [],{}
+    for t in shlex.split(line):
+        k,eq,v = t.partition('=')
+        if eq: kw[k] = str2bool(v) if k in flags else v
+        elif k in flags: kw.setdefault(k, True)
+        else: args.append(t)
+    return args,kw
+
 def add_msg_magic(line, cell):
     """Add the magic body as a message, trimming trailing newlines.
 
     Usage: `%%add_msg [dlg] [msg_type] [export] [before=<id>|after=<id>]`. `export` sets the metadata export flag. `key=value` tokens override bare tokens."""
-    kw = {}
-    for t in shlex.split(line):
-        if '=' in t: kw.update([t.split('=', 1)])
-        elif t in smsg_types: kw.setdefault('msg_type', t)
-        elif t=='export': kw.setdefault('export', True)
-        else: kw.setdefault('dlg', t)
+    args,kw = _magic_args(line, ('export',))
+    for t in args: kw.setdefault('msg_type' if t in smsg_types else 'dlg', t)
     return add_msg(cell.rstrip('\n'), **kw)
 
 
@@ -523,7 +528,7 @@ def add_msg_magic(line, cell):
 # %% #589da1bd
 _nbrun_flags = ('above','below','all','exported','ignore_eval','continue_on_error','show')
 
-async def _run_nb_cells(shell, ids, fname, stop=True, show=False, **kw):
+async def _run_nb_cells(shell, ids, fname, continue_on_error=False, show=False, **kw):
     "Run code cells of `fname` selected by `select_cells` in `shell`'s namespace; only cells named in `ids` display, unless `show`"
     from IPython.utils.capture import capture_output
     n,fails = 0,0
@@ -537,7 +542,7 @@ async def _run_nb_cells(shell, ids, fname, stop=True, show=False, **kw):
             if not loud: cap.show()
             print(f'nbrun: error in cell {c.id}: {type(err).__name__}: {err}')
             fails += 1
-            if stop: break
+            if not continue_on_error: break
         else: n += 1
     print(f'nbrun: {n} cell{"s"*(n!=1)} ok'+(f', {fails} failed' if fails else ''))
 
@@ -545,18 +550,12 @@ def nbrun_magic(line):
     """Run code cells from the current notebook (`set_dlg`) by id prefix; bare tokens are flags or id prefixes, `fname=` overrides, a bare line runs all.
 
     Flags are `above`, `below`, `all`, `exported`, `ignore_eval`, `continue_on_error`, and `show`. Only cells named by id display their outputs, unless `show`. An error names its cell, and the closing `nbrun: N cells ok` line counts any failures. Cells run in the kernel's namespace with normal stdout and stderr. Returns a coroutine for the host to await."""
-    kw,ids = {},[]
-    for t in shlex.split(line):
-        if '=' in t: kw.update([t.split('=', 1)])
-        elif t in _nbrun_flags: kw.setdefault(t, True)
-        elif t == 'skip_noeval': raise ValueError('`skip_noeval` was removed: eval filtering is now always on; `ignore_eval` runs everything')
-        else: ids.append(t)
+    ids,kw = _magic_args(line, _nbrun_flags)
+    if 'skip_noeval' in ids: raise ValueError('`skip_noeval` was removed: eval filtering is now always on; `ignore_eval` runs everything')
     fname = kw.pop('fname', None) or cur_dlg_path
     if not fname: raise ValueError('No `fname` given and no current dialog file (`set_dlg`)')
-    stop = not kw.pop('continue_on_error', False)
-    show = bool(kw.pop('show', False))
-    if not ids and not (kw.keys() & {'above','below','all'}): kw['all'] = True
-    return _run_nb_cells(ipython_shell(), ids, fname, stop, show, **kw)
+    if not ids and not (kw.get('above') or kw.get('below')): kw.setdefault('all', True)
+    return _run_nb_cells(ipython_shell(), ids, fname, **kw)
 
 # %% #56388a3a
 def load_ipython_extension(ipython):
