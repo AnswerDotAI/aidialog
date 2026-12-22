@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.0.51
+
+### Bug Fixes
+
+- Honor false flags in notebook magics and reject invalid message splits ([#82](https://github.com/AnswerDotAI/aidialog/pull/82)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.0.50
 
 ### Bug Fixes
