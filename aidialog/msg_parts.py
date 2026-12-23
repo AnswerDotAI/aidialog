@@ -461,7 +461,7 @@ def hist2fmt(msgs:list[Msg], mx=2000, showthink=False)->str:
     for m in msgs:
         if m.role == 'assistant':
             for p in m.content:
-                if isinstance(p, ToolUse) and not (p.server and p.text): tus[p.id] = p
+                if isinstance(p, ToolUse) and not p.server: tus[p.id] = p
                 else: out.append(p.doc(showthink=showthink, mx=mx))
         elif m.role == 'tool':
             for p in m.content:
@@ -469,7 +469,6 @@ def hist2fmt(msgs:list[Msg], mx=2000, showthink=False)->str:
                 tu = tus.pop(p.id, None)                       # results don't carry the call's arguments
                 out.append(p.replace(arguments=tu.arguments if tu else {}).doc(mx=mx))
         else: raise ValueError(f"hist2fmt renders assistant and tool messages only, got {m.role!r}")
-    out += [p.doc() for p in tus.values()]                     # calls still awaiting a result
     return '\n\n'.join(o for o in out if o)
 
 # %% #d002a3ed
