@@ -11,7 +11,7 @@ __all__ = ['att2dict', 'home_atts', 'unhome_atts', 'msgs2ipynb', 'get_ipynb', 's
 # %% #d3d0463b
 from fastcore.utils import *
 from fastcore.xtras import atomic_save
-from fastcore.nbio import NbCell,mk_cell,new_nb,dict2nb,read_nb,nb2str,repair_cell,repair_nb,record_nb_edit
+from fastcore.nbio import NbCell,mk_cell,new_nb,dict2nb,read_nb,nb2str,repair_cell,repair_cell_ids,repair_nb,record_nb_edit
 import json
 from contextlib import suppress
 from base64 import b64encode,b64decode
@@ -72,10 +72,8 @@ def to_cell(self:Message, version=2):
 def msgs2ipynb(msgs, meta=None, version=2):
     "Notebook object from messages and notebook metadata"
     cells = [m.to_cell(version=version) for m in msgs]
-    nb = new_nb(cells=cells, meta=obj2dict(meta))
-    home_atts(nb)
-    if repairs := repair_nb(nb): print('NB repair:', '; '.join(repairs))
-    return nb
+    if repairs := repair_cell_ids(cells): print('NB repair:', '; '.join(repairs))
+    return home_atts(new_nb(cells=cells, meta=obj2dict(meta)))
 
 def get_ipynb(dlg:BaseDialog, version=2, msgs=None):
     "Notebook object for `dlg`; `msgs` defaults to all its messages"
