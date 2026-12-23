@@ -664,8 +664,8 @@ def split(self:Message,
     if any(a>=b for a,b in pairwise(cuts)): raise ValueError('Split lines must be increasing and between 2 and the last line')
     parts = ['\n'.join(lines[a:b]) for a,b in pairwise(cuts)]
     for i in range(len(parts)-1):  # each cut absorbs the '\n\n' that a later merge re-inserts
-        if   parts[i].endswith('\n'):     parts[i] = parts[i][:-1]
-        elif parts[i+1].startswith('\n'): parts[i+1] = parts[i+1][1:]
+        if parts[i].endswith('\n'): parts[i] = parts[i][:-1]
+        else: parts[i+1] = parts[i+1].removeprefix('\n')
     keep = {a: getattr(self, a) for a in self.meta_attrs if hasattr(self, a)}
     att_map = {a.id: a for a in self.attachments}
     refs = [[a for aid,a in att_map.items() if aid in p] for p in parts]
