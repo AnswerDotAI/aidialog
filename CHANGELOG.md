@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.0.53
+
+### Bug Fixes
+
+- Preserve attachments when notebook cells share an ID ([#84](https://github.com/AnswerDotAI/aidialog/pull/84)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.0.52
 
 ### Bug Fixes
