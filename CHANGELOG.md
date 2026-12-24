@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.0.55
+
+### Bug Fixes
+
+- Preserve empty tool results and recognize result fences at end of input ([#86](https://github.com/AnswerDotAI/aidialog/pull/86)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.0.54
 
 ### Bug Fixes
