@@ -294,7 +294,6 @@ think_start,think_end = '<!--think_start-->','<!--think_end-->'
 
 # %% #7ae2959f
 _fence_back = '`````'
-_result_re = re.compile(f'\n{_fence_back}result\n(.*?)\n{_fence_back}\n', re.DOTALL)
 fence_call_re = re.compile(f'^{_fence_back}(py|bash)\n(.*?)\n{_fence_back}$', re.DOTALL | re.MULTILINE)
 
 
@@ -308,28 +307,25 @@ def extract_fence_call(text):
 
 # %% #6d60c135
 def mk_result_fence(output): return f"\n{_fence_back}result\n{output}\n{_fence_back}\n"
+_result_re = re.compile(rf'({mk_result_fence(".*?").rstrip()}(?:\n|\Z))', re.DOTALL)
 
 def _split_msg_on_fences(msg):
     "Split an assistant Msg on result fences, return list of Msgs"
-    if msg.role != 'assistant': return [msg]
-    if not _result_re.search(msg.text): return [msg]
-    res, asst_parts, tool_parts = [], [], []
+    if msg.role != 'assistant' or not _result_re.search(msg.text): return [msg]
+    res, thinking, tools = [], [], []
     for p in msg.content:
-        if   isinstance(p, Thinking): asst_parts.append(p)
-        elif isinstance(p, ToolUse):  tool_parts.append(p)
-        elif parts := _result_re.split(p.text or ''):
-            for i,o in enumerate(parts):
-                if not o: continue
-                if i % 2 == 0: res.append(Msg(role='assistant', content=asst_parts+[Text(o.strip())]))
-                else:          res.append(Msg(role='user',      content=[Text(mk_result_fence(o))]))
-    if tool_parts: res.append(Msg(role='assistant', content=tool_parts))
+        if isinstance(p, Thinking): thinking.append(p)
+        elif isinstance(p, ToolUse): tools.append(p)
+        else:
+            for i,text in enumerate(_result_re.split(p.text or '')):
+                if i%2: res.append(Msg('user', [Text(text)]))
+                elif text: res.append(Msg('assistant', thinking + [Text(text.strip())]))
+    if tools: res.append(Msg('assistant', tools))
     return res
 
 def split_fence_msgs(msgs):
     "Split all assistant msgs on result fences for wire protocol"
-    res = []
-    for m in msgs: res.extend(_split_msg_on_fences(m))
-    return res
+    return [part for m in msgs for part in _split_msg_on_fences(m)]
 
 # %% #3f2a30e7
 def _media_tag(p):
