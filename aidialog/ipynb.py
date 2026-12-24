@@ -11,7 +11,7 @@ __all__ = ['att2dict', 'home_atts', 'unhome_atts', 'msgs2ipynb', 'get_ipynb', 's
 # %% #d3d0463b
 from fastcore.utils import *
 from fastcore.xtras import atomic_save
-from fastcore.nbio import NbCell,mk_cell,new_nb,dict2nb,read_nb,nb2str,repair_cell,repair_cell_ids,repair_nb,record_nb_edit
+from fastcore.nbio import NbCell,mk_cell,new_nb,read_nb,nb2str,repair_cell,repair_cell_ids,repair_nb,record_nb_edit
 import json
 from contextlib import suppress
 from base64 import b64encode,b64decode
@@ -160,8 +160,8 @@ def reads_ipynb(txt, cls=Dialog, name='dialog', verbose=False):
     nb = json.loads(txt)
     if (repairs := repair_nb(nb)) and verbose: print('NB repair:', '; '.join(repairs))
     unhome_atts(nb)
-    nb = dict2nb(nb)
-    return cls(name=name, meta=dict(nb.get('metadata', {}))).from_cells(nb.cells)
+    meta = dict2obj(nb['metadata'], list_func=list)
+    return cls(name=name, meta=meta).from_cells(nb['cells'])
 
 # %% #7e8912e8
 def read_ipynb(fname, cls=Dialog, name=None, verbose=False):
