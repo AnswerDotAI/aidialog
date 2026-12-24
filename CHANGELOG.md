@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.0.54
+
+### Bug Fixes
+
+- Fix validation and simplify notebook loading ([#85](https://github.com/AnswerDotAI/aidialog/pull/85)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.0.53
 
 ### Bug Fixes
