@@ -15,6 +15,7 @@ __all__ = ['smsg_types', 'scode', 'snote', 'sprompt', 'sraw', 'AI_RENDERERS', 'I
 # %% #5571d07a
 import asyncio, base64, copy, random, re
 from ast import literal_eval
+from collections import Counter
 from itertools import pairwise
 from json import loads, dumps
 from fastcore.utils import *
@@ -612,8 +613,9 @@ def validate(self:Message):
     o = self.output
     if self.msg_type in (scode, sprompt):
         if not isinstance(o, list): raise ValueError(f"{self.id}: {self.msg_type} output must be a list")
-        if bad := first(x for x in o if not (isinstance(x, dict) and x.get('output_type') in _out_types)):
-            raise ValueError(f"{self.id}: bad output entry {truncstr(str(bad), 50)!r}")
+        for x in o:
+            if not isinstance(x, dict) or x.get('output_type') not in _out_types:
+                raise ValueError(f"{self.id}: bad output entry {truncstr(str(x), 50)!r}")
     elif o: raise ValueError(f"{self.id}: {self.msg_type} message must not carry output")
     try: dumps(self.meta)
     except TypeError as e: raise ValueError(f"{self.id}: meta not JSON-serializable: {e}") from None
@@ -623,8 +625,8 @@ def validate(self:Message):
 @patch
 def validate(self:Dialog):
     "Validate every message plus dialog-scope rules (unique ids, serializable `meta`); returns self if fine"
-    ids = [m.id for m in self.messages]
-    if dups := {i for i in ids if ids.count(i)>1}: raise ValueError(f"duplicate message id(s): {', '.join(sorted(dups))}")
+    counts = Counter(m.id for m in self.messages)
+    if dups := sorted(k for k,n in counts.items() if n>1): raise ValueError(f"duplicate message id(s): {', '.join(dups)}")
     for m in self.messages: m.validate()
     try: dumps(self.meta)
     except TypeError as e: raise ValueError(f"dialog meta not JSON-serializable: {e}") from None
