@@ -68,13 +68,13 @@ def view_cli(
     errors:bool=False, # Show only code messages with errors?
 ):
     "View complete dialogs or selected messages."
-    if (sel := _ids(ids)):
+    opts = dict(dlg=fname, incl_out=out, trunc_out=not full_out)
+    if sel := _ids(ids):
         if errors: _die("--errors applies only when viewing a whole dialog")
-        res = view_msgs(*sel, dlg=fname, nums=nums, start_line=start_line, end_line=end_line,
-            lnhashs=lnhashs, incl_out=out, trunc_out=not full_out)
+        res = view_msgs(*sel, nums=nums, start_line=start_line, end_line=end_line, lnhashs=lnhashs, **opts)
     else:
         if lnhashs or not nums or start_line != 1 or end_line is not None: _die("Line options require message IDs")
-        res = view_dlg(fname, incl_out=out, only_errors=errors, trunc_out=not full_out)
+        res = view_dlg(only_errors=errors, **opts)
     print(res)
 
 
