@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.0.58
+
+### Breaking Changes
+
+- Remove automatic modification-time tracking and safe_mtime ([#89](https://github.com/AnswerDotAI/aidialog/pull/89)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.0.57
 
 ### Bug Fixes
