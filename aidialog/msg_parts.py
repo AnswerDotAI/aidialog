@@ -223,7 +223,7 @@ def sys_text(system):
 def part_txt(p): return p.text if isinstance(p,Part) else p
 
 # %% #f30c7962
-@flexicache(time_policy(24*3600))
+@timed_cache(24*3600)
 def _fetch_url_partial(url, nbytes=512):
     "Fetch remote media, returning `(content_type_header, bytes)`; bytes optionally only the first `nbytes`."
     import httpx2  # deliberately lazy: keeps aidialog's deps to fastcore alone (may re-base on fastcore.net later)
