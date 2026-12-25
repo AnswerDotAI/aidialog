@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.0.57
+
+### Bug Fixes
+
+- Keep messages in place when a move has an invalid destination ([#88](https://github.com/AnswerDotAI/aidialog/pull/88)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.0.56
 
 ### Bug Fixes
