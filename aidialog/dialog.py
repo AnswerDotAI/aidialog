@@ -246,26 +246,23 @@ def mk_message(self:BaseDialog,
 ):
     "Create and insert a message, appending by default"
     if isinstance(content, Message):
-        kw = {o: getattr(content, o) for o in content.flds if o!='id'}
-        kw.update(output=content.output, attachments=content.attachments)
-        content = content.content
-    elif isinstance(content, dict):
-        kw = dict(content)
-        content = kw.pop('source') if 'source' in kw else kw.pop('content', '')
-    else: kw = {}
+        kw = asdict(content)
+        del kw['id']
+    elif isinstance(content, dict): kw = dict(content)
+    else: kw = dict(content=content)
+    content = kw.pop('source') if 'source' in kw else kw.pop('content', '')
     kw.update({k: v for k, v in dict(msg_type=msg_type, output=output, meta=meta).items() if v is not UNSET})
     kw.update(kwargs)
     export = kw.pop('export', False) or export
-    if kw.setdefault('msg_type', scode)==scode and isinstance(out := kw.get('output', ''), str): kw['output'] = loads(out or '[]')
+    if kw.setdefault('msg_type', scode)==scode and isinstance(out := kw.get('output', ''), str): kw['output'] = loads(out) if out else []
     msg = self.msg_cls(content, **kw)
     if export: msg.meta_exported = True
-    if 'id' not in kw:  # generated ids must not collide, even if the global random stream was re-seeded
-        while any(m.id==msg.id for m in self.messages): msg.id = rtoken_hex(4)
-    if after is not None or before is not None:
-        ref = after if after is not None else before
-        mid = ref.id if isinstance(ref, Message) else ref
-        idx = next((i for i,m in enumerate(self.messages) if m.id==mid), -1) + (after is not None)
-    if idx==-1: idx=len(self.messages)
+    if kw.get('id') is None:  # generated ids must not collide, even if the global random stream was re-seeded
+        while msg in self.messages: msg.id = rtoken_hex(4)
+    ref = after if after is not None else before
+    if isinstance(ref, str): ref = self.messages[ref]
+    if ref is not None: idx = self.messages.index(ref) + (after is not None)
+    elif idx==-1: idx = len(self.messages)
     self.messages.insert(idx, msg)
     return msg
 
