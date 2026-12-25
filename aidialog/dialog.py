@@ -93,7 +93,7 @@ class BaseDialog(BasicRepr):
 
 class Dialog(BaseDialog):
     "A `BaseDialog` that sets `dlg` on its messages"
-    path_ = mtime_ = None
+    path_ = None
     def __init__(self, messages=None, name='', meta=None):
         super().__init__(messages, name, meta)
         for m in self.messages:
