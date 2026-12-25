@@ -708,6 +708,8 @@ def to_xml(self:Message, incl_out=False, trunc_out=True, ids=True):
     return msg2xml(self, incl_out, trunc_out, ids)
 
 # %% #5608b173
+def _ids(ids): return [o.strip() for o in ids.split(',') if o.strip()]
+
 @patch
 def view(self:Dialog,
     incl_out:bool=False, # Include code outputs?
@@ -716,7 +718,7 @@ def view(self:Dialog,
     ids='', # Only these messages: ids or unique prefixes, as a list or a comma-separated string
 ):
     "This dialog, or only its messages `ids`, as concise XML; meta-exported messages carry a bare `export` attr"
-    if isinstance(ids, str): ids = [o.strip() for o in ids.split(',') if o.strip()]
+    if isinstance(ids, str): ids = _ids(ids)
     ms = [self.messages[i] for i in ids] if ids else self.messages
     if only_errors: ms = [m for m in ms if m.has_error]
     body = ''.join(msg2xml(m, incl_out or only_errors, trunc_out) for m in ms)

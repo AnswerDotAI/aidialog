@@ -33,6 +33,7 @@ from fastcore.xml import to_xml
 from fastcore.nbio import read_nb, move_items, select_cells, run_cell, Found, MAXLEN
 from fastcore.tools import insert_line, str_replace, strs_replace, replace_lines, del_lines, ast_replace
 from .dialog import *
+from .dialog import _ids
 from .ipynb import read_ipynb, write_ipynb
 _all_ = ['Dialog', 'Message', 'read_ipynb']
 
@@ -119,20 +120,15 @@ def view_msg(
     "Show a message's content with optional line numbers or exhash addresses"
     return _to_dlg(dlg).msg(id).view(nums, start_line, end_line, lnhashs, incl_out, trunc_out)
 
+@delegates(Message.view)
 def view_msgs(
     *ids, # Message ids
     dlg=None, # An ipynb path (expands `~`); the current dialog file if None
-    nums:bool=True, # Show line numbers?
-    start_line:int=1, # Starting line to view
-    end_line:int=None, # End line (defaults to last line if None; -1 for EOF)
-    lnhashs:bool=False, # Show exhash `lineno|hash|` addresses instead of line numbers?
-    incl_out:bool=False, # Append each output (a prompt's reply, or code outputs) in an `<out>` block?
-    trunc_out:bool=True, # Truncate each included output to ~512 chars?
+    **kwargs
 ):
     "Show several messages, each preceded by a `# msg <id>` header"
-    if isinstance(dlg, Dialog): raise TypeError('dlg= takes an ipynb path; on a live Dialog, call its `view(ids=...)` instead')
     d = _to_dlg(dlg)
-    return PrettyString('\n'.join(f"# msg {(m := d.msg(i)).id}\n{m.view(nums, start_line, end_line, lnhashs, incl_out=incl_out, trunc_out=trunc_out)}" for i in ids))
+    return PrettyString('\n'.join(f"# msg {(m := d.msg(i)).id}\n{m.view(**kwargs)}" for i in ids))
 
 # %% #4c3b9190
 class FoundMsgs(Found, Msgs):
@@ -177,7 +173,7 @@ def find_msgs(self:Dialog,
         try: re.compile(re_pattern)
         except re.error: use_regex = False
     pat = re.compile(re_pattern if use_regex else re.escape(re_pattern), flags) if re_pattern else None
-    if isinstance(ids, str): ids = [o for o in ids.split(',') if o.strip()]
+    if isinstance(ids, str): ids = _ids(ids)
     idset = {self.msg(i.strip()).id for i in ids} if ids else None
     def _txt(m): return m.content + ('\n'+m.ai_res if m.msg_type==sprompt and m.ai_res else '')
     def _ok(m):

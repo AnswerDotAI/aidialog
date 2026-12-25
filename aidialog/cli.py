@@ -3,6 +3,7 @@
 
 import sys
 from fastcore.script import call_parse
+from .dialog import _ids
 from .dlgskill import summary_dlg, find_msgs, view_dlg, view_msgs
 from .ipynb import read_ipynb
 
@@ -18,9 +19,6 @@ def _dialog(fname):
 def _placement(before, after, required=False):
     if before and after: _die("Pass only one of --before and --after")
     if required and not (before or after): _die("Pass one of --before and --after")
-
-
-def _ids(ids): return [o.strip() for o in ids.split(',') if o.strip()]
 
 
 @call_parse
