@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.0.56
+
+### Bug Fixes
+
+- Resolve message ID prefixes when inserting messages and prevent generated ID collisions ([#87](https://github.com/AnswerDotAI/aidialog/pull/87)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.0.55
 
 ### Bug Fixes
