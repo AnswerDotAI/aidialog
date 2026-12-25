@@ -24,7 +24,7 @@ from fastcore.xml import to_xml
 from fastcore.tools import view_lines
 from fastcore.ansi import strip_ansi
 from fastcore.nbio import mk_cell,dir_tag,apply_out_msg,preferred_msg_out,concat_streams,join_out,IMG_MIMES,deep_merge
-from fastcore.nbio import find_id,Found,select_cells,item2xml,prev_line,MAXLEN
+from fastcore.nbio import find_id,insert_idx,Found,select_cells,item2xml,prev_line,MAXLEN
 
 # %% #9d79a4b9
 smsg_types = scode,snote,sprompt,sraw = "code","note","prompt","raw"
@@ -259,11 +259,8 @@ def mk_message(self:BaseDialog,
     if export: msg.meta_exported = True
     if kw.get('id') is None:  # generated ids must not collide, even if the global random stream was re-seeded
         while msg in self.messages: msg.id = rtoken_hex(4)
-    ref = after if after is not None else before
-    if isinstance(ref, str): ref = self.messages[ref]
-    if ref is not None: idx = self.messages.index(ref) + (after is not None)
-    elif idx==-1: idx = len(self.messages)
-    self.messages.insert(idx, msg)
+    pos = insert_idx(self.messages, None if idx==-1 else idx, after, before, 'message')
+    self.messages.insert(pos, msg)
     return msg
 
 @patch

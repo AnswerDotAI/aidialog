@@ -30,7 +30,7 @@ from fastcore.utils import *
 from fastcore.meta import splice_sig, delegates
 from fastcore.xtras import str_diff
 from fastcore.xml import to_xml
-from fastcore.nbio import read_nb, select_cells, run_cell, Found, MAXLEN
+from fastcore.nbio import read_nb, move_items, select_cells, run_cell, Found, MAXLEN
 from fastcore.tools import insert_line, str_replace, strs_replace, replace_lines, del_lines, ast_replace
 from .dialog import *
 from .ipynb import read_ipynb, write_ipynb
@@ -211,9 +211,7 @@ def move_msgs(self:Dialog,
     "Move messages, keeping their relative order; returns them"
     if (before is None) == (after is None): raise ValueError('Exactly one of before/after required')
     ms = Msgs([self.msg(i) for i in listify(ids)])
-    self.remove_msgs(ms)
-    idx = self.messages.index(self.msg(before if before is not None else after)) + (after is not None)
-    self.messages[idx:idx] = ms
+    move_items(self.messages, ms, after, before, 'message')
     return ms
 
 def move_msgs(
@@ -289,8 +287,6 @@ def paste_msgs(self:Dialog,
     after=None, # Insert after this message or id
 ):
     "Insert copies of the buffered messages (fresh ids) before/after a message or id; returns the new messages"
-    if before is not None: before = self.msg(before)
-    if after is not None: after = self.msg(after)
     return Msgs(self.mk_messages(_paste_buf, before=before, after=after))
 
 def copy_msgs(
@@ -461,7 +457,7 @@ def add_msgs(
     "Add messages in order before or after an existing one in one save, returning them"
     d = _to_dlg(dlg)
     if dlg is None and before is None and after is None: after = first(m for m in d.messages if m.id==cur_msgid)
-    res = Msgs(d.mk_messages(msgs, before=None if before is None else d.msg(before), after=None if after is None else d.msg(after)))
+    res = Msgs(d.mk_messages(msgs, before=before, after=after))
     if res: d.save()
     return res
 
