@@ -3,22 +3,19 @@
 
 import sys
 from fastcore.script import call_parse
-from .dialog import _ids
+from .dialog import Msgs, _ids
 from .dlgskill import summary_dlg, find_msgs, view_dlg, view_msgs
 from .ipynb import read_ipynb
 
 
-def _die(msg): raise SystemExit(msg)
-
-
 def _dialog(fname):
-    if (res := read_ipynb(fname)) is None: _die(f"Could not read dialog: {fname}")
+    if (res := read_ipynb(fname)) is None: sys.exit(f"Could not read dialog: {fname}")
     return res
 
 
 def _placement(before, after, required=False):
-    if before and after: _die("Pass only one of --before and --after")
-    if required and not (before or after): _die("Pass one of --before and --after")
+    if before and after: sys.exit("Pass only one of --before and --after")
+    if required and not (before or after): sys.exit("Pass one of --before and --after")
 
 
 @call_parse
@@ -68,10 +65,10 @@ def view_cli(
     "View complete dialogs or selected messages."
     opts = dict(dlg=fname, incl_out=out, trunc_out=not full_out)
     if sel := _ids(ids):
-        if errors: _die("--errors applies only when viewing a whole dialog")
+        if errors: sys.exit("--errors applies only when viewing a whole dialog")
         res = view_msgs(*sel, nums=nums, start_line=start_line, end_line=end_line, lnhashs=lnhashs, **opts)
     else:
-        if lnhashs or not nums or start_line != 1 or end_line is not None: _die("Line options require message IDs")
+        if lnhashs or not nums or start_line != 1 or end_line is not None: sys.exit("Line options require message IDs")
         res = view_dlg(only_errors=errors, **opts)
     print(res)
 
@@ -103,9 +100,9 @@ def del_cli(
 ):
     "Delete messages by stable ID."
     d = _dialog(fname)
-    removed = d.remove_msgs([d.msg(i) for i in _ids(ids)])
+    removed = d.remove_msgs([d[i] for i in _ids(ids)])
     if not dry_run: d.save()
-    print('\n'.join(str(m.preview()) for m in removed))
+    print(Msgs(removed).show())
 
 
 @call_parse

@@ -53,7 +53,7 @@ class Msgs(L):
         rows:int=None, # Max messages to show (None: all)
     ):
         "One `preview` per message: a row line, plus a reply line for prompts"
-        xs = list(self) if rows is None else list(self)[:rows]
+        xs = self if rows is None else self.items[:rows]
         res = '\n'.join(m.preview(maxlen, sep=self._sep(m)) for m in xs)
         if rows is not None and len(self)>rows: res += f'\n…({len(self)-rows} more)'
         return PrettyString(res)
@@ -75,6 +75,7 @@ class BaseDialog(BasicRepr):
     def __bool__(self): return True
     def __iter__(self): return iter(self.messages)
     def __getitem__(self, idx): return self.messages[idx]
+    def _bind(self, msg): return msg
 
     def _repr_markdown_(self):
         msgs = ''
@@ -97,7 +98,11 @@ class Dialog(BaseDialog):
     def __init__(self, messages=None, name='', meta=None):
         super().__init__(messages, name, meta)
         for m in self.messages:
-            if m.dlg is None: m.dlg = self
+            if m.dlg is None: self._bind(m)
+
+    def _bind(self, msg):
+        msg.dlg = self
+        return msg
 
 add_id_hash(BaseDialog, 'name')
 
@@ -154,7 +159,7 @@ class Message:
         meta = self._promote_meta(meta)  # declared fields promote out of `meta` at birth, as on read
         if content  is UNSET: content = ''
         if msg_type is UNSET: msg_type = snote
-        if output   is UNSET: output=[] if msg_type in (scode, sprompt) else ''
+        if output   is UNSET: output = ''
         self.msg_type = msg_type # Set type first, since it clears output
         store_attr(but=['msg_type', 'xtras'])
         for k,v in xtras.items(): setattr(self, k, v)
@@ -176,18 +181,14 @@ class Message:
     @output.norm
     def output(self, v):
         if self.msg_type==sprompt and isinstance(v, str): return prompt_output(v)
-        return [] if v is None and self.msg_type in (scode, sprompt) else v
+        return [] if self.msg_type in (scode, sprompt) and v in (None, '') else v
 
-    @DepProp
-    def content(self): pass
-
-    @content.norm
-    def content(self, v): return '' if v is None else v
+    content = DepProp(noop, lambda self,v: ifnone(v, ''))
 
     @DepProp
     def msg_type(self):
         self.clear_out_cache()
-        self.output = [] if self.msg_type in (scode, sprompt) else ''
+        self.output = ''
 
     @property
     def ai_res(self):
@@ -225,7 +226,7 @@ def preview(self:Message,
     "Escaped summary rows: `id:t[directives]:content` (t: c=code n=note p=prompt r=raw; the bracket shows meta-form nbdev directives, as in nbio's `CellRow`), plus a `> ` line for a prompt's reply; a contentless tagged raw shows its `<kind>` instead. A cut row ends with the count of characters missing"
     txt = self.content or (f"<{self.meta['rec_kind']}>" if self.meta.get('rec_kind') else '')
     res = prev_line(txt, maxlen, f"{self.id}:{self.msg_type[0]}{dir_tag(self.meta)}", sep)
-    if self.msg_type==sprompt and self.ai_res: return res + '\n' + prev_line(self.ai_res, maxlen, '>', ' ')
+    if reply := self.ai_res: return res + '\n' + prev_line(reply, maxlen, '>', ' ')
     if self.output: res += f" ⇒ out({humanize(len(str(self.output)))})"
     return res
 
@@ -254,21 +255,14 @@ def mk_message(self:BaseDialog,
     kw.update({k: v for k, v in dict(msg_type=msg_type, output=output, meta=meta).items() if v is not UNSET})
     kw.update(kwargs)
     export = kw.pop('export', False) or export
-    if kw.setdefault('msg_type', scode)==scode and isinstance(out := kw.get('output', ''), str): kw['output'] = loads(out) if out else []
+    if kw.setdefault('msg_type', scode)==scode and isinstance(out := kw.get('output'), str) and out: kw['output'] = loads(out)
     msg = self.msg_cls(content, **kw)
     if export: msg.meta_exported = True
     if kw.get('id') is None:  # generated ids must not collide, even if the global random stream was re-seeded
         while msg in self.messages: msg.id = rtoken_hex(4)
     pos = insert_idx(self.messages, None if idx==-1 else idx, after, before, 'message')
     self.messages.insert(pos, msg)
-    return msg
-
-@patch
-@delegates(BaseDialog.mk_message, keep=True)
-def mk_message(self:Dialog, content:str|Message|dict, **kwargs):
-    res = BaseDialog.mk_message(self, content, **kwargs)
-    res.dlg = self
-    return res
+    return self._bind(msg)
 
 # %% #d499654b
 @patch
@@ -474,7 +468,7 @@ def mk_execresult(data, metadata=None, execution_count=1):
 def clear_output(self:Message, wait=False):
     "Clear outputs now, or on the next `add_output` if `wait`"
     self._clear_pending = wait
-    if not wait: self.output = [] if self.msg_type in (scode, sprompt) else ''
+    if not wait: self.output = ''
 
 @patch
 def add_output(self:Message,

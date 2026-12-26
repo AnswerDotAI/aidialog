@@ -169,13 +169,12 @@ def find_msgs(self:Dialog,
         head = first(m for m in ms if _match_head(m, header_section))
         ms = section_msgs(ms, head) if head else Msgs()
     flags = re.DOTALL|re.MULTILINE|(0 if use_case else re.IGNORECASE)
-    if use_regex and re_pattern:
-        try: re.compile(re_pattern)
-        except re.error: use_regex = False
-    pat = re.compile(re_pattern if use_regex else re.escape(re_pattern), flags) if re_pattern else None
+    try: pat = re.compile(re_pattern, flags) if re_pattern and use_regex else None
+    except re.error: pat = None
+    if re_pattern and not pat: pat = re.compile(re.escape(re_pattern), flags)
     if isinstance(ids, str): ids = _ids(ids)
     idset = {self.msg(i.strip()).id for i in ids} if ids else None
-    def _txt(m): return m.content + ('\n'+m.ai_res if m.msg_type==sprompt and m.ai_res else '')
+    def _txt(m): return m.content + '\n' + reply if (reply:=m.ai_res) else m.content
     def _ok(m):
         if headers_only and not m.header_level(): return False
         if msg_type and m.msg_type!=msg_type: return False
