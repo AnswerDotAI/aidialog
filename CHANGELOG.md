@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.0.59
+
+### New Features
+
+- Convert Responses content blocks to message parts without fetching media ([#90](https://github.com/AnswerDotAI/aidialog/pull/90)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.0.58
 
 ### Breaking Changes
