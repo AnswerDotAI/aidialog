@@ -112,10 +112,6 @@ def dict2att(att_id, att_data):
     if isinstance(data, str): data = b64decode(data)
     return Attachment(data, content_type, att_id)
 
-def _output_from_cell(cell):
-    if cell.cell_type!='code': return ''
-    return getattr(cell, 'outputs', [])
-
 # %% #1b43e94f
 @patch(cls_method=True)
 def from_cell(cls:Message, cell):
@@ -128,17 +124,12 @@ def from_cell(cls:Message, cell):
     if msg_type==sprompt:
         header,_,body = content.partition('\n')
         if header.strip()==_prompt_magic: content = body
-    output = '' if msg_type in (snote,sraw) else _output_from_cell(cell)
+    output = cell.get('outputs', []) if cell.cell_type==scode else ''
     atts = [dict2att(att_id, att_data) for att_id, att_data in cell.get('attachments', {}).items()]
     return cls(content, id=cell.get('id'), output=output, msg_type=msg_type, attachments=atts, meta=meta, execution_count=cell.get('execution_count'), **kwargs)
 
 @patch
-def cell2msg(self:BaseDialog, cell): return self.msg_cls.from_cell(cell)
-@patch
-def cell2msg(self:Dialog, cell):
-    res = self.msg_cls.from_cell(cell)
-    res.dlg = self
-    return res
+def cell2msg(self:BaseDialog, cell): return self._bind(self.msg_cls.from_cell(cell))
 
 # %% #aef05275
 @patch
