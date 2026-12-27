@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.0.60
+
+### New Features
+
+- Find indented note headings by title and pass message options by keyword ([#91](https://github.com/AnswerDotAI/aidialog/pull/91)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.0.59
 
 ### New Features
