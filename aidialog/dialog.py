@@ -23,7 +23,7 @@ from fastcore.meta import delegates
 from fastcore.xml import to_xml
 from fastcore.tools import view_lines
 from fastcore.ansi import strip_ansi
-from fastcore.nbio import mk_cell,dir_tag,apply_out_msg,preferred_msg_out,concat_streams,join_out,IMG_MIMES,deep_merge
+from fastcore.nbio import directives as nb_directives,mk_cell,dir_tag,apply_out_msg,preferred_msg_out,concat_streams,join_out,IMG_MIMES,deep_merge
 from fastcore.nbio import find_id,insert_idx,Found,select_cells,item2xml,prev_line,MAXLEN
 
 # %% #9d79a4b9
@@ -234,26 +234,23 @@ Message._repr_markdown_ = Message.preview
 
 # %% #a0465cdb
 @patch
+@delegates(Message, keep=True)
 def mk_message(self:BaseDialog,
     content:str|Message|dict, # Message text, `Message` to clone (fresh id), or dict of `mk_message` args (`source` or `content`)
     idx=-1, # Insert position; -1 appends
     after=None, # Insert after this `Message` or id
     before=None, # Insert before this `Message` or id
-    msg_type=UNSET, # One of `smsg_types` (default `scode`)
-    output=UNSET, # Output list; code messages also accept a JSON string
-    meta=UNSET, # Cell metadata, carried verbatim through save/load
-    export=False, # Also set the meta `nbdev` export flag? (`meta_exported`)
+    *, export=False, # Also set the meta `nbdev` export flag? (`meta_exported`)
     **kwargs, # Passed to `msg_cls`
 ):
-    "Create and insert a message, appending by default"
+    "Create and insert a message, appending by default. Code messages accept JSON strings for `output`."
     if isinstance(content, Message):
         kw = asdict(content)
         del kw['id']
     elif isinstance(content, dict): kw = dict(content)
     else: kw = dict(content=content)
     content = kw.pop('source') if 'source' in kw else kw.pop('content', '')
-    kw.update({k: v for k, v in dict(msg_type=msg_type, output=output, meta=meta).items() if v is not UNSET})
-    kw.update(kwargs)
+    kw.update({k: v for k, v in kwargs.items() if v is not UNSET})
     export = kw.pop('export', False) or export
     if kw.setdefault('msg_type', scode)==scode and isinstance(out := kw.get('output'), str) and out: kw['output'] = loads(out)
     msg = self.msg_cls(content, **kw)
@@ -487,7 +484,7 @@ def add_output(self:Message,
 @patch(as_prop=True)
 def directives(self:Message):
     "nbdev directives from content comments and the meta `nbdev` dict, comments winning"
-    return mk_cell(self.content, metadata=self.meta).directives
+    return nb_directives(self.content, self.meta)
 
 def _get_exported(self): return 'export' in self.directives or 'exports' in self.directives
 Message.exported = property(_get_exported,

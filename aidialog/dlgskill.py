@@ -139,10 +139,11 @@ class FoundMsgs(Found, Msgs):
 # %% #4bf78327
 def _match_head(m, want):
     "Does `m` head the section `want` names? Exact first line when `want` starts with '#', hash-stripped text otherwise"
-    if not m.header_level(): return False
-    fl = m.content.split('\n', 1)[0]
-    if want.startswith('#'): return fl.rstrip()==want.rstrip()
-    return fl.lstrip('#').strip()==want.strip()
+    if m.msg_type!=snote: return False
+    level,title = header_info(m.content)
+    if not level: return False
+    if want.startswith('#'): return m.content.partition('\n')[0].rstrip()==want.rstrip()
+    return title.strip()==want.strip()
 
 @patch
 def find_msgs(self:Dialog,
