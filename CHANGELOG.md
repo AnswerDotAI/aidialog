@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.0.61
+
+### Bug Fixes
+
+- Keep attachments with their references when splitting messages ([#92](https://github.com/AnswerDotAI/aidialog/pull/92)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.0.60
 
 ### New Features
