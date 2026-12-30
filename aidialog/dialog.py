@@ -18,6 +18,7 @@ from ast import literal_eval
 from collections import Counter
 from itertools import pairwise
 from json import loads, dumps
+from urllib.parse import unquote
 from fastcore.utils import *
 from fastcore.meta import delegates
 from fastcore.xml import to_xml
@@ -654,8 +655,10 @@ def split(self:Message,
         if parts[i].endswith('\n'): parts[i] = parts[i][:-1]
         else: parts[i+1] = parts[i+1].removeprefix('\n')
     keep = {a: getattr(self, a) for a in self.meta_attrs if hasattr(self, a)}
-    att_map = {a.id: a for a in self.attachments}
-    refs = [[a for aid,a in att_map.items() if aid in p] for p in parts]
+    refs = []
+    for p in parts:
+        decoded = unquote(p)
+        refs.append([a for a in self.attachments if a.id in p or a.id in decoded])
     used = {a.id for r in refs for a in r}
     refs[0] += [a for a in self.attachments if a.id not in used]
     self.content, self.attachments = parts[0], refs[0]
