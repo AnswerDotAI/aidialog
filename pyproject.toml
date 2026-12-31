@@ -15,7 +15,7 @@ classifiers = [
     "Programming Language :: Python :: 3 :: Only",
 ]
 dependencies = ['fastcore>=2.3.45']
-version = "0.0.62"
+version = "0.0.63"
 
 [project.optional-dependencies]
 dev = ['exhash>=0.5.0', 'execnb>=0.4.6', 'ipycore>=0.1.1', 'nbformat', 'remold']
