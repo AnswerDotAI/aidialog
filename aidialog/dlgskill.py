@@ -19,23 +19,22 @@ Docs: https://AnswerDotAI.github.io/aidialog/dlgskill.md"""
 # %% auto #0
 __all__ = ['msg_insert_line', 'msg_str_replace', 'msg_strs_replace', 'msg_replace_lines', 'msg_del_lines', 'msg_ast_replace',
            'set_dlg', 'cur_dlg', 'set_cur_msg', 'cur_msg', 'summary_dlg', 'view_dlg', 'view_msg', 'view_msgs',
-           'FoundMsgs', 'find_msgs', 'move_msgs', 'split_msg', 'merge_msgs', 'copy_msgs', 'cut_msgs', 'paste_msgs',
-           'symdef_finder', 'symref_finder', 'ast_finder', 'lnhashview_msg', 'msg_exhash', 'add_msg', 'add_msgs',
-           'del_msgs', 'create_dlg', 'update_msg', 'add_msg_magic', 'nbrun_magic', 'execute_dlg', 'Dialog', 'Message',
-           'read_ipynb']
+           'find_msgs', 'move_msgs', 'split_msg', 'merge_msgs', 'get_msgs', 'symdef_finder', 'symref_finder',
+           'ast_finder', 'lnhashview_msg', 'msg_exhash', 'add_msg', 'add_msgs', 'del_msgs', 'create_dlg', 'update_msg',
+           'add_msg_magic', 'nbrun_magic', 'execute_dlg', 'Dialog', 'Message', 'FoundMsgs', 'read_ipynb']
 
 # %% #a0aeb3fe
 import shlex, re, copy
+from contextlib import contextmanager
 from fastcore.utils import *
 from fastcore.meta import splice_sig, delegates
 from fastcore.xtras import str_diff
 from fastcore.xml import to_xml
-from fastcore.nbio import read_nb, move_items, select_cells, run_cell, Found, MAXLEN
+from fastcore.nbio import read_nb, select_cells, run_cell, MAXLEN
 from fastcore.tools import insert_line, str_replace, strs_replace, replace_lines, del_lines, ast_replace
 from .dialog import *
-from .dialog import _ids
 from .ipynb import read_ipynb, write_ipynb
-_all_ = ['Dialog', 'Message', 'read_ipynb']
+_all_ = ['Dialog', 'Message', 'FoundMsgs', 'read_ipynb']
 
 
 # %% #e8e710e8
@@ -80,21 +79,14 @@ def _to_dlg(x):
     if res is None: raise FileNotFoundError(f'{x}: does not exist or could not be read')
     return res
 
-# %% #b120f853
-@patch
-def msg(self:Dialog,
-    id, # A `Message` (matched by its id), or an id: exact, or unique prefix
-):
-    "The matching `Message` in this dialog"
-    return self.messages[id.id if isinstance(id, Message) else id]
-
 # %% #def6dd98
 def summary_dlg(
     dlg=None, # An ipynb path (expands `~`); the current dialog file if None
-    maxlen:int=MAXLEN, # Maximum characters per line
+    maxlen:int=MAXLEN, # Maximum characters per source or reply preview, excluding `⇒ out(...)`
+    rows:int=None, # Maximum messages to show
 ):
     "One `preview` per message of the dialog file"
-    return _to_dlg(dlg).summary(maxlen)
+    return _to_dlg(dlg).summary(maxlen, rows)
 
 # %% #9d26ea0f
 def view_dlg(
@@ -107,18 +99,14 @@ def view_dlg(
     return _to_dlg(dlg).view(incl_out, only_errors, trunc_out)
 
 # %% #04cc9cbd
+@delegates(Message.view)
 def view_msg(
     id, # Message id, looked up in `dlg` (unique prefixes allowed)
     dlg=None, # An ipynb path (expands `~`); the current dialog file if None
-    nums:bool=True, # Show line numbers?
-    start_line:int=1, # Starting line to view
-    end_line:int=None, # End line (defaults to last line if None; -1 for EOF)
-    lnhashs:bool=False, # Show exhash `lineno|hash|` addresses instead of line numbers?
-    incl_out:bool=False, # Append the output (a prompt's reply, or code outputs) in an `<out>` block?
-    trunc_out:bool=True, # Truncate an included output to ~512 chars?
+    **kwargs
 ):
     "Show a message's content with optional line numbers or exhash addresses"
-    return _to_dlg(dlg).msg(id).view(nums, start_line, end_line, lnhashs, incl_out, trunc_out)
+    return _to_dlg(dlg).msg(id).view(**kwargs)
 
 @delegates(Message.view)
 def view_msgs(
@@ -127,67 +115,10 @@ def view_msgs(
     **kwargs
 ):
     "Show several messages, each preceded by a `# msg <id>` header"
-    d = _to_dlg(dlg)
-    return PrettyString('\n'.join(f"# msg {(m := d.msg(i)).id}\n{m.view(**kwargs)}" for i in ids))
-
-# %% #4c3b9190
-class FoundMsgs(Found, Msgs):
-    "Find results: live messages indexed by id (exact or unique prefix), never by position; context rows show `-` in place of their first `:`"
-    _unit = 'message'
-    def _sep(self, m): return ':' if self.kind(m)=='match' else '-'
+    msgs = _to_dlg(dlg).msgs(ids)
+    return PrettyString('\n'.join(f"# msg {m.id}\n{m.view(**kwargs)}" for m in msgs))
 
 # %% #4bf78327
-def _match_head(m, want):
-    "Does `m` head the section `want` names? Exact first line when `want` starts with '#', hash-stripped text otherwise"
-    if m.msg_type!=snote: return False
-    level,title = header_info(m.content)
-    if not level: return False
-    if want.startswith('#'): return m.content.partition('\n')[0].rstrip()==want.rstrip()
-    return title.strip()==want.strip()
-
-@patch
-def find_msgs(self:Dialog,
-    re_pattern:str='', # Regex over content (a prompt's reply included), DOTALL+MULTILINE; an invalid regex matches literally
-    msg_type:str=None, # Optional limit by type ('code', 'note', 'prompt', or 'raw')
-    only_err:bool=None, # Only code messages with error outputs if True, only those without if False, all if None
-    only_exp:bool=None, # Only exported messages (nbdev export directive in content or meta) if True, only unexported if False, all if None
-    ids='', # Optionally filter by ids (comma-separated str, or list); results are always in dialog order, whatever order the ids are given
-    before:int=0, # Also include n messages before each match
-    after:int=0, # Also include n messages after each match
-    context:int=None, # Messages of context around matches (default 1, also with `ids=`; 0 when `headers_only`, `before` or `after` is given)
-    limit:int=None, # Max matched messages
-    use_case:bool=False, # Case-sensitive matching?
-    use_regex:bool=True, # Regex matching (else plain substring)?
-    headers_only:bool=False, # Only heading notes (an outline view)?
-    header_section:str=None, # Return the section starting with this heading, plus its children
-    pred:callable=None, # Extra match criterion, e.g. from `symdef_finder`/`symref_finder`/`ast_finder`, or host-specific flags
-    maxlen:int=MAXLEN, # Maximum characters per preview line (None: no limit)
-)->FoundMsgs: # Live messages plus context rows, indexed by id, so results can be edited directly
-    "Find this dialog's messages matching all the given criteria"
-    ms = self.messages
-    if headers_only and context is None: context = 0
-    if header_section is not None:
-        head = first(m for m in ms if _match_head(m, header_section))
-        ms = section_msgs(ms, head) if head else Msgs()
-    flags = re.DOTALL|re.MULTILINE|(0 if use_case else re.IGNORECASE)
-    try: pat = re.compile(re_pattern, flags) if re_pattern and use_regex else None
-    except re.error: pat = None
-    if re_pattern and not pat: pat = re.compile(re.escape(re_pattern), flags)
-    if isinstance(ids, str): ids = _ids(ids)
-    idset = {self.msg(i.strip()).id for i in ids} if ids else None
-    def _txt(m): return m.content + '\n' + reply if (reply:=m.ai_res) else m.content
-    def _ok(m):
-        if headers_only and not m.header_level(): return False
-        if msg_type and m.msg_type!=msg_type: return False
-        if only_err is not None and bool(m.has_error)!=only_err: return False
-        if only_exp is not None and bool(m.exported)!=only_exp: return False
-        if pred and not pred(m): return False
-        if idset is not None and m.id not in idset: return False
-        return not pat or bool(pat.search(_txt(m)))
-    hits = [i for i,m in enumerate(ms) if _ok(m)]
-    if limit is not None: hits = hits[:limit]
-    return FoundMsgs.from_hits(ms, hits, before, after, context, maxlen)
-
 @delegates(Dialog.find_msgs)
 def find_msgs(
     re_pattern:str='', # Regex over content (a prompt's reply included), DOTALL+MULTILINE; an invalid regex matches literally
@@ -198,17 +129,11 @@ def find_msgs(
     return _to_dlg(dlg).find_msgs(re_pattern, **kwargs)
 
 # %% #1afa6ffc
-@patch
-def move_msgs(self:Dialog,
-    ids, # Message(s) or id(s) to move
-    before=None, # Move before this message or id
-    after=None, # Move after this message or id
-):
-    "Move messages, keeping their relative order; returns them"
-    if (before is None) == (after is None): raise ValueError('Exactly one of before/after required')
-    ms = Msgs([self.msg(i) for i in listify(ids)])
-    move_items(self.messages, ms, after, before, 'message')
-    return ms
+@contextmanager
+def _editing(dlg):
+    d = _to_dlg(dlg)
+    yield d
+    d.save()
 
 def move_msgs(
     ids, # Message id(s) to move
@@ -216,11 +141,8 @@ def move_msgs(
     after=None, # Move after this message or id
     dlg=None, # An ipynb path (expands `~`); the current dialog file if None
 ):
-    "Move messages in the dialog file, keeping their relative order; returns them"
-    d = _to_dlg(dlg)
-    res = d.move_msgs(ids, before=before, after=after)
-    d.save()
-    return res
+    "Move messages in the order given by `ids`, save the dialog and return the moved messages."
+    with _editing(dlg) as d: return d.move_msgs(ids, before=before, after=after)
 
 # %% #4358a197
 def split_msg(
@@ -229,89 +151,22 @@ def split_msg(
     dlg=None, # An ipynb path (expands `~`); the current dialog file if None
 ):
     "Split a message in the dialog file (see `Message.split`)"
-    d = _to_dlg(dlg)
-    res = d.msg(id).split(*linenos)
-    d.save()
-    return res
-
-@patch
-def merge_msgs(self:Dialog,
-    *ids, # Adjacent messages or ids to merge
-):
-    "Merge into the first message (returned, keeping its id): same-type merges keep the type, mixed become a note via `merge_content`; metas and directives merge first-wins via `merge_parts`, outputs clear, attachments combine"
-    ms = [self.msg(i) for i in ids]
-    mtype = ms[0].msg_type if len(set(m.msg_type for m in ms))==1 else snote
-    content, meta = merge_parts(ms, [m.merge_content(mtype) for m in ms])
-    ms[0].update(content=content, meta=meta, output=None, msg_type=mtype, attachments=L(ms).attrgot('attachments').concat())
-    self.remove_msgs(ms[1:])
-    return ms[0]
+    with _editing(dlg) as d: return d.msg(id).split(*linenos)
 
 def merge_msgs(
-    *ids, # Adjacent message ids to merge
+    *ids, # At least two distinct message IDs in merge order, not necessarily adjacent
     dlg=None, # An ipynb path (expands `~`); the current dialog file if None
 ):
     "Merge messages in the dialog file (see `Dialog.merge_msgs`)"
-    d = _to_dlg(dlg)
-    res = d.merge_msgs(*ids)
-    d.save()
-    return res
+    with _editing(dlg) as d: return d.merge_msgs(*ids)
 
 # %% #928f2387
-_paste_buf = []
-
-@patch
-def copy_msgs(self:Dialog,
-    *ids, # Messages or ids to copy
-):
-    "Copy messages into the paste buffer (replacing its contents), for later `paste_msgs`"
-    global _paste_buf
-    _paste_buf = Msgs([self.msg(i) for i in ids])
-    return _paste_buf
-
-@patch
-def cut_msgs(self:Dialog,
-    *ids, # Messages or ids to cut
-):
-    "Copy messages into the paste buffer, then remove them from the dialog"
-    res = self.copy_msgs(*ids)
-    self.remove_msgs(res)
-    return res
-
-@patch
-def paste_msgs(self:Dialog,
-    before=None, # Insert before this message or id
-    after=None, # Insert after this message or id
-):
-    "Insert copies of the buffered messages (fresh ids) before/after a message or id; returns the new messages"
-    return Msgs(self.mk_messages(_paste_buf, before=before, after=after))
-
-def copy_msgs(
-    *ids, # Message ids to copy
+def get_msgs(
+    *ids, # Message IDs or unique prefixes in the requested order
     dlg=None, # An ipynb path (expands `~`); the current dialog file if None
-):
-    "Copy messages into the paste buffer (replacing its contents), for later `paste_msgs`"
-    return _to_dlg(dlg).copy_msgs(*ids)
-
-def cut_msgs(
-    *ids, # Message ids to cut
-    dlg=None, # An ipynb path (expands `~`); the current dialog file if None
-):
-    "Copy messages into the paste buffer, then remove them from the dialog file"
-    d = _to_dlg(dlg)
-    res = d.cut_msgs(*ids)
-    d.save()
-    return res
-
-def paste_msgs(
-    before=None, # Insert before this message or id
-    after=None, # Insert after this message or id
-    dlg=None, # An ipynb path (expands `~`); the current dialog file if None
-):
-    "Insert copies of the buffered messages (fresh ids) before/after a message or id in the dialog file; returns the new messages"
-    d = _to_dlg(dlg)
-    res = d.paste_msgs(before=before, after=after)
-    d.save()
-    return res
+) -> Msgs:
+    "Read selected messages. Pass them to `add_msgs` to insert copies with fresh IDs."
+    return _to_dlg(dlg).msgs(ids)
 
 # %% #9ef4dc1f
 def _out_text(m):
@@ -402,11 +257,11 @@ def exhash(self:Message,
     *cmds:tuple, # exhash command tuples, addresses from `lnhashview`
     sw:int=4, # Shift width for indent commands
 ):
-    "Apply exhash commands to this message's content in memory, returning the diff"
+    "Apply exhash commands to this message's content in memory, returning the structured `EditResult`"
     from exhash import exhash as _exhash
     res = _exhash(self.content, cmds, sw=sw)
     self.content = res.text
-    return res.report()
+    return res
 
 def lnhashview_msg(
     id, # Message id, looked up in `dlg` (unique prefixes allowed)
@@ -425,10 +280,9 @@ def msg_exhash(
 ):
     "Apply exhash commands to a message in the dialog file, returning the diff"
     m = _to_dlg(dlg).msg(id)
-    old = m.content
     res = m.exhash(*cmds, sw=sw)
-    if m.content != old: m.dlg.save()
-    return res
+    if res.changed: m.dlg.save()
+    return res.report()
 
 # %% #38af2f2e
 def add_msg(
@@ -462,10 +316,7 @@ def del_msgs(
     dlg=None, # An ipynb path (expands `~`); the current dialog file if None
 ):
     "Delete messages by id, returning the removed messages"
-    d = _to_dlg(dlg)
-    res = Msgs(d.remove_msgs([d.msg(i) for i in ids]))
-    d.save()
-    return res
+    with _editing(dlg) as d: return d.remove_msgs(d.msgs(ids))
 
 def create_dlg(
     fname:str, # path for the new ipynb; must not already exist
