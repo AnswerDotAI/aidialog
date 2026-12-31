@@ -7,10 +7,10 @@ Docs: https://AnswerDotAI.github.io/aidialog/dialog.md"""
 # %% auto #0
 __all__ = ['smsg_types', 'scode', 'snote', 'sprompt', 'sraw', 'AI_RENDERERS', 'INTERRUPTED', 'tiny_png', 'add_id_hash', 'Msgs',
            'BaseDialog', 'Dialog', 'mk_output', 'mk_displayobj', 'displayobj', 'mk_code_output', 'code_output',
-           'prompt_output', 'get_output_mds', 'Message', 'get_msg', 'header_info', 'section_msgs',
+           'prompt_output', 'get_output_mds', 'Message', 'get_msg', 'header_info', 'section_msgs', 'latex_parts',
            'normalize_text_latex', 'render_output_ai', 'render_outputs_ai', 'render_md', 'ai_fmt', 'try_eval',
            'mk_jmsg', 'mk_stream', 'mk_error', 'mk_dispdata', 'mk_execresult', 'msgs2py', 'dlg2py', 'copy_export',
-           'merge_metas', 'merge_parts', 'ruuid4', 'Attachment', 'msg2xml', 'RunResult', 'export_filter']
+           'merge_metas', 'merge_parts', 'ruuid4', 'Attachment', 'msg2xml', 'FoundMsgs', 'RunResult', 'export_filter']
 
 # %% #5571d07a
 import asyncio, base64, copy, random, re
@@ -25,7 +25,7 @@ from fastcore.xml import to_xml
 from fastcore.tools import view_lines
 from fastcore.ansi import strip_ansi
 from fastcore.nbio import directives as nb_directives,mk_cell,dir_tag,apply_out_msg,preferred_msg_out,concat_streams,join_out,IMG_MIMES,deep_merge
-from fastcore.nbio import find_id,insert_idx,Found,select_cells,item2xml,prev_line,MAXLEN
+from fastcore.nbio import find_id,insert_idx,move_items,Found,select_cells,item2xml,prev_line,MAXLEN
 
 # %% #9d79a4b9
 smsg_types = scode,snote,sprompt,sraw = "code","note","prompt","raw"
@@ -45,15 +45,16 @@ def add_id_hash(cls, attr):
 # %% #352b878b
 class Msgs(L):
     "A list of `Message`s with a `preview` repr; index by position, or by message id (exact or unique prefix)"
-    maxlen = MAXLEN # Most characters per preview line in the repr
+    maxlen = MAXLEN # Maximum characters per source or reply preview, excluding `⇒ out(...)`
     def __getitem__(self, k): return find_id(self, k, 'message') if isinstance(k, str) else super().__getitem__(k)
 
     def _sep(self, m): return ':'
     def show(self,
-        maxlen:int=MAXLEN, # Maximum characters per preview line (None: no limit)
+        maxlen:int=UNSET, # Maximum characters per source or reply preview, excluding `⇒ out(...)` (None: no limit)
         rows:int=None, # Max messages to show (None: all)
     ):
         "One `preview` per message: a row line, plus a reply line for prompts"
+        if maxlen is UNSET: maxlen = self.maxlen
         xs = self if rows is None else self.items[:rows]
         res = '\n'.join(m.preview(maxlen, sep=self._sep(m)) for m in xs)
         if rows is not None and len(self)>rows: res += f'\n…({len(self)-rows} more)'
@@ -110,10 +111,11 @@ add_id_hash(BaseDialog, 'name')
 # %% #3171584d
 @patch
 def summary(self:Dialog,
-    maxlen:int=MAXLEN, # Maximum characters per line
+    maxlen:int=MAXLEN, # Maximum characters per source or reply preview, excluding `⇒ out(...)`
+    rows:int=None, # Maximum messages to show, including their replies
 ):
     "One `preview` per message: `id:t:content` (t: c=code n=note p=prompt r=raw), plus a `> ` line for a prompt's reply"
-    return self.messages.show(maxlen)
+    return self.messages.show(maxlen, rows)
 
 
 # %% #579ba71b
@@ -221,10 +223,10 @@ BaseDialog.msg_cls = Message
 # %% #145c8a42
 @patch
 def preview(self:Message,
-    maxlen:int=MAXLEN, # Maximum characters per line (None: no limit)
+    maxlen:int=MAXLEN, # Maximum characters per source or reply preview, excluding `⇒ out(...)` (None: no limit)
     sep:str=':', # Separator before the content; a find shows `-` on context rows
 ):
-    "Escaped summary rows: `id:t[directives]:content` (t: c=code n=note p=prompt r=raw; the bracket shows meta-form nbdev directives, as in nbio's `CellRow`), plus a `> ` line for a prompt's reply; a contentless tagged raw shows its `<kind>` instead. A cut row ends with the count of characters missing"
+    "Escaped summary rows: `id:t[directives]:content` (t: c=code n=note p=prompt r=raw; the bracket shows meta-form nbdev directives, as in nbio's `CellRow`), plus a `> ` line for a prompt's reply; a contentless tagged raw shows its `<kind>` instead. A cut preview ends with the count of omitted characters"
     txt = self.content or (f"<{self.meta['rec_kind']}>" if self.meta.get('rec_kind') else '')
     res = prev_line(txt, maxlen, f"{self.id}:{self.msg_type[0]}{dir_tag(self.meta)}", sep)
     if reply := self.ai_res: return res + '\n' + prev_line(reply, maxlen, '>', ' ')
@@ -246,7 +248,7 @@ def mk_message(self:BaseDialog,
 ):
     "Create and insert a message, appending by default. Code messages accept JSON strings for `output`."
     if isinstance(content, Message):
-        kw = asdict(content)
+        kw = copy.deepcopy(asdict(content))
         del kw['id']
     elif isinstance(content, dict): kw = dict(content)
     else: kw = dict(content=content)
@@ -261,6 +263,19 @@ def mk_message(self:BaseDialog,
     pos = insert_idx(self.messages, None if idx==-1 else idx, after, before, 'message')
     self.messages.insert(pos, msg)
     return self._bind(msg)
+
+# %% #59a461d1
+@patch
+def msg(self:Dialog,
+    id, # A `Message` (matched by its id), or an id: exact, or unique prefix
+):
+    "The matching `Message` in this dialog"
+    return self.messages[id.id if isinstance(id, Message) else id]
+
+@patch
+def msgs(self:Dialog, ids)->Msgs:
+    "Resolve messages or IDs in the requested order."
+    return Msgs(self.msg(i) for i in listify(ids))
 
 # %% #d499654b
 @patch
@@ -313,6 +328,18 @@ def remove_from_dlg(self:Message):
     "Remove this message from its dialog"
     return self.dlg.remove_msgs([self])
 
+@patch
+def move_msgs(self:Dialog,
+    ids, # Message(s) or id(s) to move
+    before=None, # Move before this message or id
+    after=None, # Move after this message or id
+):
+    "Move messages in the requested order; returns them"
+    if (before is None) == (after is None): raise ValueError('Exactly one of before/after required')
+    ms = self.msgs(ids)
+    move_items(self.messages, ms, after, before, 'message')
+    return ms
+
 # %% #03ed3d82
 _re_hdr = re.compile(r' {0,3}(#{1,6})[ \t]+([^\r\n]*)')
 
@@ -347,8 +374,8 @@ def has_error(self:Message): return _error(self) is not None
 # %% #4a758426
 _display_env = re.compile(r'\\begin\{(align|equation|gather|multline|eqnarray)')
 
-def _latex_parts(s):
-    "(display, bare tex) for a Jupyter `text/latex` payload"
+def latex_parts(s):
+    "Return `(is_display, bare_tex)` for a Jupyter `text/latex` payload"
     for pat,disp in ((r'\\\[(.*)\\\]', True), (r'\\\((.*)\\\)', False), (r'\$\$(.*)\$\$', True), (r'\$(.*)\$', False)):
         if m := re.fullmatch(pat, s, re.DOTALL): return disp, m.group(1)
     return bool(_display_env.match(s)), s
@@ -356,7 +383,7 @@ def _latex_parts(s):
 def normalize_text_latex(s:str, dollars=False):
     r"Canonicalize a `text/latex` payload to `\(...\)`/`\[...\]` delimiters, or `$...$`/`$$...$$` with `dollars`"
     if not s: return s
-    disp,tex = _latex_parts(s)
+    disp,tex = latex_parts(s)
     l,r = (('$$','$$') if disp else ('$','$')) if dollars else ((r'\[',r'\]') if disp else (r'\(',r'\)'))
     return f'{l}{tex}{r}'
 
@@ -611,9 +638,8 @@ def validate(self:Message):
 @patch
 def validate(self:Dialog):
     "Validate every message plus dialog-scope rules (unique ids, serializable `meta`); returns self if fine"
-    counts = Counter(m.id for m in self.messages)
+    counts = Counter(m.validate().id for m in self.messages)
     if dups := sorted(k for k,n in counts.items() if n>1): raise ValueError(f"duplicate message id(s): {', '.join(dups)}")
-    for m in self.messages: m.validate()
     try: dumps(self.meta)
     except TypeError as e: raise ValueError(f"dialog meta not JSON-serializable: {e}") from None
     return self
@@ -664,10 +690,32 @@ def split(self:Message,
     self.content, self.attachments = parts[0], refs[0]
     res = [self]
     for p,r in zip(parts[1:], refs[1:]):
-        res.append(type(self)(copy_export(p, src), msg_type=self.msg_type, attachments=r, meta=copy.deepcopy(self.meta), **keep))
+        res.append(type(self)(copy_export(p, src), msg_type=self.msg_type, attachments=copy.deepcopy(r), meta=copy.deepcopy(self.meta), **keep))
     if self.dlg is not None: self.insert_after(res[1:])
     return Msgs(res)
 
+
+# %% #54c8d0a8
+def _merge_attachments(msgs):
+    by_id = {}
+    for att in msgs.attrgot('attachments').concat():
+        prev = by_id.setdefault(att.id, att)
+        if prev.content_type!=att.content_type or prev.data!=att.data: raise ValueError(f'Conflicting attachment: {att.id}')
+    return list(by_id.values())
+
+@patch
+def merge_msgs(self:Dialog,
+    *ids, # At least two distinct messages or IDs in merge order, not necessarily adjacent
+):
+    "Merge into the first message (returned, keeping its id): same-type merges keep the type, mixed become a note via `merge_content`; metas and directives merge first-wins via `merge_parts`, outputs clear, attachments combine"
+    if len(ids)<2: raise ValueError('Merge requires at least two messages')
+    ms = self.msgs(ids)
+    if len(set(ms)) != len(ms): raise ValueError('Cannot merge a message with itself')
+    mtype = ms[0].msg_type if len(set(m.msg_type for m in ms))==1 else snote
+    content, meta = merge_parts(ms, [m.merge_content(mtype) for m in ms])
+    ms[0].update(content=content, meta=meta, output=None, msg_type=mtype, attachments=_merge_attachments(ms))
+    self.remove_msgs(ms[1:])
+    return ms[0]
 
 # %% #036da886
 @patch
@@ -752,6 +800,64 @@ def source(self:Message):
 def cells(self:BaseDialog):
     "Messages as cells: dialogs duck-type as notebooks for read-only notebook consumers"
     return self.messages
+
+# %% #62d8ab2b
+class FoundMsgs(Found, Msgs):
+    "Find results: live messages indexed by id (exact or unique prefix), never by position; context rows show `-` in place of their first `:`"
+    _unit = 'message'
+    def _sep(self, m): return ':' if self.kind(m)=='match' else '-'
+
+# %% #95ac32ef
+def _match_head(m, want):
+    "Does `m` head the section `want` names? Exact first line when `want` starts with '#', hash-stripped text otherwise"
+    if m.msg_type!=snote: return False
+    level,title = header_info(m.content)
+    if not level: return False
+    if want.startswith('#'): return m.content.partition('\n')[0].rstrip()==want.rstrip()
+    return title.strip()==want.strip()
+
+@patch
+def find_msgs(self:Dialog,
+    re_pattern:str='', # Regex over content (a prompt's reply included), DOTALL+MULTILINE; an invalid regex matches literally
+    msg_type:str=None, # Optional limit by type ('code', 'note', 'prompt', or 'raw')
+    only_err:bool=None, # Only code messages with error outputs if True, only those without if False, all if None
+    only_exp:bool=None, # Only exported messages (nbdev export directive in content or meta) if True, only unexported if False, all if None
+    ids='', # Optionally filter by ids (comma-separated str, or list); results are always in dialog order, whatever order the ids are given
+    before:int=0, # Also include n messages before each match
+    after:int=0, # Also include n messages after each match
+    context:int=None, # Messages of context around matches (default 1, also with `ids=`; 0 when `headers_only`, `before` or `after` is given)
+    limit:int=None, # Max matched messages
+    use_case:bool=False, # Case-sensitive matching?
+    use_regex:bool=True, # Regex matching (else plain substring)?
+    headers_only:bool=False, # Only heading notes (an outline view)?
+    header_section:str=None, # Return the section starting with this heading, plus its children
+    pred:callable=None, # Extra match criterion, e.g. from `symdef_finder`/`symref_finder`/`ast_finder`, or host-specific flags
+    maxlen:int=MAXLEN, # Maximum characters per source or reply preview, excluding `⇒ out(...)` (None: no limit)
+)->FoundMsgs: # Live messages plus context rows, indexed by id, so results can be edited directly
+    "Find this dialog's messages matching all the given criteria"
+    ms = self.messages
+    if headers_only and context is None: context = 0
+    if header_section is not None:
+        head = first(m for m in ms if _match_head(m, header_section))
+        ms = section_msgs(ms, head) if head else Msgs()
+    flags = re.DOTALL|re.MULTILINE|(0 if use_case else re.IGNORECASE)
+    try: pat = re.compile(re_pattern, flags) if re_pattern and use_regex else None
+    except re.error: pat = None
+    if re_pattern and not pat: pat = re.compile(re.escape(re_pattern), flags)
+    if isinstance(ids, str): ids = _ids(ids)
+    idset = {self.msg(i.strip()).id for i in ids} if ids else None
+    def _txt(m): return m.content + '\n' + reply if (reply:=m.ai_res) else m.content
+    def _ok(m):
+        if headers_only and not m.header_level(): return False
+        if msg_type and m.msg_type!=msg_type: return False
+        if only_err is not None and bool(m.has_error)!=only_err: return False
+        if only_exp is not None and bool(m.exported)!=only_exp: return False
+        if pred and not pred(m): return False
+        if idset is not None and m.id not in idset: return False
+        return not pat or bool(pat.search(_txt(m)))
+    hits = [i for i,m in enumerate(ms) if _ok(m)]
+    if limit is not None: hits = hits[:limit]
+    return FoundMsgs.from_hits(ms, hits, before, after, context, maxlen)
 
 # %% #7d6cd4cd
 class RunResult(Msgs):

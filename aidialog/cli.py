@@ -2,8 +2,9 @@
 # - title: Command-line interface
 
 import sys
+from fastcore.nbio import MAXLEN
 from fastcore.script import call_parse
-from .dialog import Msgs, _ids
+from .dialog import _ids
 from .dlgskill import summary_dlg, find_msgs, view_dlg, view_msgs
 from .ipynb import read_ipynb
 
@@ -21,10 +22,11 @@ def _placement(before, after, required=False):
 @call_parse
 def summary_cli(
     fname:str, # Dialog or notebook path
-    maxlen:int=180, # Maximum characters displayed per message
+    maxlen:int=MAXLEN, # Maximum characters per source or reply preview, excluding `⇒ out(...)`
+    rows:int=None, # Maximum messages to show
 ):
     "Show one preview row per message."
-    print(summary_dlg(fname, maxlen=maxlen))
+    print(summary_dlg(fname, maxlen, rows))
 
 
 @call_parse(pos=['pattern'])
@@ -43,11 +45,13 @@ def find_cli(
     plain:bool=False, # Treat pattern as plain text rather than regex?
     headers:bool=False, # Match only heading notes?
     section:str=None, # Return the section beginning at this heading
+    maxlen:int=MAXLEN, # Maximum characters per source or reply preview, excluding `⇒ out(...)`
 ):
     "Find messages using dialog-aware filters and context."
-    print(find_msgs(pattern, dlg=fname, msg_type=msg_type, only_err=errors or None, only_exp=exported or None, ids=ids,
+    matches = find_msgs(pattern, dlg=fname, msg_type=msg_type, only_err=errors or None, only_exp=exported or None, ids=ids,
         before=before, after=after, context=context, limit=limit, use_case=case, use_regex=not plain,
-        headers_only=headers, header_section=section))
+        headers_only=headers, header_section=section, maxlen=maxlen)
+    print(matches.show())
 
 
 @call_parse(pos=['ids'])
@@ -100,9 +104,9 @@ def del_cli(
 ):
     "Delete messages by stable ID."
     d = _dialog(fname)
-    removed = d.remove_msgs([d[i] for i in _ids(ids)])
+    removed = d.remove_msgs(d.msgs(_ids(ids)))
     if not dry_run: d.save()
-    print(Msgs(removed).show())
+    print(removed.show())
 
 
 @call_parse
@@ -113,7 +117,7 @@ def move_cli(
     after:str=None, # Move after this message ID
     dry_run:bool=False, # Preview without saving?
 ):
-    "Move messages while retaining their relative order."
+    "Move messages in the order specified by `ids`."
     _placement(before, after, required=True)
     d = _dialog(fname)
     d.move_msgs(_ids(ids), before=before, after=after)

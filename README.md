@@ -92,14 +92,14 @@ To make a file the default for subsequent calls, use `set_dlg(p)`. It expands `~
 The flat commands expose dialog-aware reading and structural edits without a Python kernel:
 
 ```bash
-aidialog-summary nbs/00_core.ipynb
-aidialog-find nbs/00_core.ipynb 'read_csv' --context 1
+aidialog-summary nbs/00_core.ipynb --rows 10
+aidialog-find nbs/00_core.ipynb 'read_csv' --context 1 --limit 50 --maxlen 120
 aidialog-view nbs/00_core.ipynb ab12cd34 --out
 aidialog-add nbs/00_core.ipynb --after ab12cd34 --msg-type code < new-cell.py
 aidialog-del nbs/00_core.ipynb ab12cd34
 aidialog-move nbs/00_core.ipynb ab12cd34,ef56ab78 --before 9012cdef
 ```
 
-`aidialog-summary` and [`summary_dlg`](https://AnswerDotAI.github.io/aidialog/dlgskill.html#summary_dlg) show one preview per message. Truncated previews end with `…[N]`, where `N` is the number of omitted characters.
+`aidialog-summary --rows` limits messages, as does `summary_dlg(rows=...)`. In `aidialog-find`, `--limit` counts only matches. The command prints their context too. Both commands accept `--maxlen` to limit each source or reply preview, including the prefix and any `…[N]` count of omitted characters. The output size `⇒ out(N)` follows outside that limit.
 
 Message ID arguments are comma-separated where a command accepts several. Mutating commands accept `--dry-run`; run any command with `--help` for its full filters and display options.
