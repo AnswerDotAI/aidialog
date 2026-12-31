@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.0.62
+
+### Breaking Changes
+
+- Select and edit messages directly on Dialog ([#93](https://github.com/AnswerDotAI/aidialog/pull/93)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.0.61
 
 ### Bug Fixes
